@@ -96,6 +96,9 @@ tr:last-child td{border-bottom:0}
 td.L{color:var(--g);font-weight:700}td.S{color:var(--r);font-weight:700}
 td.h{color:var(--g);font-weight:700}td.h::after{content:" ✓"}
 td.pos{color:var(--g);font-weight:700}td.neg{color:var(--r);font-weight:700}
+tr.rw td{background:rgba(34,197,94,.11)}tr.rl td{background:rgba(240,70,70,.11)}tr.re0 td{background:rgba(255,255,255,.035)}
+tr.rw td:first-child{box-shadow:inset 3px 0 0 var(--g)}tr.rl td:first-child{box-shadow:inset 3px 0 0 var(--r)}tr.re0 td:first-child{box-shadow:inset 3px 0 0 var(--mut)}
+tr.rm td{color:var(--mut)}
 .sum{font-size:13px;color:var(--mut);margin-left:auto;font-weight:500}
 .sum b{color:var(--ink)}
 .nolog{padding:18px;color:var(--mut)}
@@ -802,7 +805,8 @@ function renderLog() {
     const live = livePnl(t, null).r;
     const re = t.re != null ? t.re : t.r;
     const res = t.st === 'zu' ? `<td class="${re > 0 ? 'pos' : re < 0 ? 'neg' : ''}" title="ab Entry: brutto ${sign(t.reg != null ? t.reg : t.rg || 0)} R · Gebühren ${(t.costE != null ? t.costE : t.cost || 0).toFixed(2)} R · realistisch (Einstieg +10 s): ${sign(t.r)} R">${sign(re)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
-    return `<tr><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
+    const rc = t.st === 'zu' ? (re > 0 ? 'rw' : re < 0 ? 'rl' : 're0') : t.st === 'verpasst' ? 'rm' : '';
+    return `<tr class="${rc}"><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
   }).join('')}</tbody></table>`;
   $('log').innerHTML = html + renderStats();
 }

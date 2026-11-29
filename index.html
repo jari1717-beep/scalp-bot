@@ -533,7 +533,7 @@ function manage(sym, p, T) {
     t.px = p;
     for (let i = 0; i < 3; i++) if (!t.hit[i] && t.dir * (p - t.tp[i]) >= 0) {
       t.hit[i] = T;
-      if (i === 0) { t.sl = t.fill * (1 + t.dir * (2 * CFG.fee + CFG.slip)); t.be = true; } // Break-even inkl. Gebühren
+      if (i === 0) { t.sl = t.entry * (1 + t.dir * (2 * CFG.fee + CFG.slip)); t.be = true; } // Break-even ab angezeigtem Entry inkl. Gebühren
       if (i === 1) t.sl = t.tp[0];
     }
     if (t.hit[2]) finish(t, t.tp[2], T, 'TP3');
@@ -544,19 +544,25 @@ function manage(sym, p, T) {
 function finish(t, px, T, why) {
   if (t.st === 'zu' || t.st === 'verpasst') return;                   // nie doppelt schliessen
   t.ct = T; t.res = why;
-  if (px == null) { t.st = 'verpasst'; t.r = 0; t.rg = 0; t.cost = 0; S[t.sym].cool = T + CFG.cooldown; return; }
+  if (px == null) { t.st = 'verpasst'; t.r = 0; t.rg = 0; t.cost = 0; t.re = 0; t.reg = 0; S[t.sym].cool = T + CFG.cooldown; return; }
   t.st = 'zu'; t.exit = px;
-  const mkt = why !== 'TP3';                                          // Stop/Zeit = Market-Order mit Slippage
-  let g = 0, cost = 0;
-  for (let i = 0; i < 3; i++) {
-    const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? CFG.slip : 0));
-    g += t.dir * (ex - t.fill) / 3;
-    cost += CFG.fee * (t.fill + ex) / 3;
-  }
-  t.rg = Math.round(g / t.d * 100) / 100;                             // brutto (inkl. Slippage)
-  t.cost = Math.round(cost / t.d * 100) / 100;                        // Gebühren in R
-  t.r = Math.round((g - cost) / t.d * 100) / 100;                     // netto
+  const res = result(t, px, why);
+  t.re = res.e.net; t.reg = res.e.gross; t.costE = res.e.cost;          // ab angezeigtem Entry (das, was du siehst)
+  t.r = res.f.net; t.rg = res.f.gross; t.cost = res.f.cost;            // realistisch: Einstieg 10 s später (Statistik)
   S[t.sym].cool = T + CFG.cooldown;
+}
+/* Ergebnis in R: je 1/3 Position pro TP, Rest zum Ausstiegskurs; Gebühren auf Ein- und Ausstieg, Slippage bei Market-Ausstieg */
+function result(t, px, why) {
+  const mkt = why !== 'TP3', calc = base => {
+    let g = 0, cost = 0;
+    for (let i = 0; i < 3; i++) {
+      const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? CFG.slip : 0));
+      g += t.dir * (ex - base) / 3; cost += CFG.fee * (base + ex) / 3;
+    }
+    const q = v => Math.round(v / t.d * 100) / 100;
+    return { gross: q(g), cost: q(cost), net: q(g - cost) };
+  };
+  return { e: calc(t.entry), f: calc(t.fill) };
 }
 
 /* ---------- Takt ---------- */
@@ -727,18 +733,25 @@ function chartTrades() {
 }
 
 /* ---------- Aktive Trades ---------- */
+/* Live-Ergebnis ab angezeigtem Entry: offene Restposition + bereits erreichte TPs (je 1/3), abzüglich Gebühren */
+function livePnl(t, z) {
+  const fee = t.cfg ? t.cfg.fee : 0.0005, qty = z ? z.q : 0;
+  let g = 0, c = 0;
+  for (let i = 0; i < 3; i++) { const ex = t.hit[i] ? t.tp[i] : t.px; g += t.dir * (ex - t.entry) / 3; c += fee * (t.entry + ex) / 3; }
+  return { r: (g - c) / t.d, gross: g * qty, net: (g - c) * qty };
+}
 function size(t) {
   const bal = +$('bal').value || 0; if (!bal) return null;
   const risk = bal * 0.01, qty = risk / t.d, notional = qty * t.entry;
   const qd = qty >= 100 ? 1 : qty >= 1 ? 3 : 4;
-  return { risk, qty: qty.toLocaleString('de-CH', { maximumFractionDigits: qd }), notional, lev: Math.max(1, Math.ceil(notional / bal)) };
+  return { risk, q: qty, qty: qty.toLocaleString('de-CH', { maximumFractionDigits: qd }), notional, lev: Math.max(1, Math.ceil(notional / bal)) };
 }
 function card(t, T) {
-  const s = t.sym, L = t.dir > 0, age = T - t.t, isNew = age < ENTRY_WIN, ref = t.fill || t.entry;
-  const r = t.dir * (t.px - ref) / t.d;
+  const s = t.sym, L = t.dir > 0, age = T - t.t, isNew = age < ENTRY_WIN, ref = t.entry;   // immer ab dem angezeigten Entry
+  const r = t.dir * (t.px - ref) / t.d;   // reine Kursbewegung in R (ohne Gebühren)
   const pos = clampN((r + 1) / 4 * 100, 0, 100);
   const away = t.dir * (t.px - t.entry) / t.d;
-  const z = size(t), lossR = 1 + 2 * (t.cfg ? t.cfg.fee + t.cfg.slip : 0.0006) * t.entry / t.d;
+  const z = size(t), pnl = livePnl(t, z), lossR = 1 + 2 * (t.cfg ? t.cfg.fee + t.cfg.slip : 0.0006) * t.entry / t.d;
   const cta = isNew
     ? `<span>Jetzt einsteigen · ${Math.ceil((ENTRY_WIN - age) / 1000)} s</span>${away > 0.3 ? `<span class="w">Kurs schon ${away.toFixed(1)}R weg – nicht nachjagen</span>` : ''}`
     : `<span>Läuft seit ${mmss(age)}</span><span>max. 30:00</span>`;
@@ -752,7 +765,7 @@ function card(t, T) {
     </div>
     <div class="meter"><u style="left:${pos}%"></u></div>
     <div class="mlab"><span>SL</span><span>Entry</span><span>TP1</span><span>TP2</span><span>TP3</span></div>
-    <div class="foot"><span>Kurs <b>${fp(s, t.px)}</b></span><span style="color:${r >= 0 ? 'var(--g)' : 'var(--r)'}"><b>${r >= 0 ? '+' : ''}${r.toFixed(2)} R</b> brutto</span><span title="Setup-Qualität nach Regeln – keine Gewinnwahrscheinlichkeit">Setup-Score <b>${t.score}</b>/100</span></div>
+    <div class="foot"><span>Kurs <b>${fp(s, t.px)}</b></span><span style="color:${pnl.net >= 0 ? 'var(--g)' : 'var(--r)'}"><b>${sign(pnl.r)} R${z ? ` · ${sign(pnl.net)} USDT` : ''}</b> netto <small style="color:var(--mut)">(Kurs ${sign(r)} R)</small></span><span title="Setup-Qualität nach Regeln – keine Gewinnwahrscheinlichkeit">Setup-Score <b>${t.score}</b>/100</span></div>
     ${z ? `<div class="pos">Grösse <b>${z.qty} ${SH[s]}</b> · Wert <b>${Math.round(z.notional).toLocaleString('de-CH')} USDT</b> · Hebel mind. <b>${z.lev}×</b> · Risiko <b>${z.risk.toFixed(2)} USDT</b>, beim SL mit Gebühren ≈ <b>${(z.risk * lossR).toFixed(2)} USDT</b></div>` : ''}
     <div class="why">${t.why.map(w => `<em>${esc(w)}</em>`).join('')}</div>
   </article>`;
@@ -768,25 +781,27 @@ function renderActive(T) {
 
 /* ---------- Trades heute + ehrliche Statistik ---------- */
 const sign = v => (v > 0 ? '+' : '') + v.toFixed(2);
-function stats(list) {
+function stats(list, key) {
+  const V = t => key === 're' && t.re != null ? t.re : t.r;
   const done = list.filter(t => t.st === 'zu'), miss = list.filter(t => t.st === 'verpasst').length;
-  const w = done.filter(t => t.r > 0), l = done.filter(t => t.r <= 0);
-  const gw = w.reduce((a, t) => a + t.r, 0), gl = -l.reduce((a, t) => a + t.r, 0);
-  let eq = 0, pk = 0, dd = 0; for (const t of done.slice().sort((a, b) => a.ct - b.ct)) { eq += t.r; pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); }
+  const w = done.filter(t => V(t) > 0), l = done.filter(t => V(t) <= 0);
+  const gw = w.reduce((a, t) => a + V(t), 0), gl = -l.reduce((a, t) => a + V(t), 0);
+  let eq = 0, pk = 0, dd = 0; for (const t of done.slice().sort((a, b) => a.ct - b.ct)) { eq += V(t); pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); }
   return { n: done.length, miss, win: w.length, wr: done.length ? w.length / done.length : 0, sum: eq, exp: done.length ? eq / done.length : 0,
     aw: w.length ? gw / w.length : 0, al: l.length ? -gl / l.length : 0, pf: gl ? gw / gl : w.length ? Infinity : 0, dd, fees: done.reduce((a, t) => a + (t.cost || 0), 0) };
 }
 function renderLog() {
   const list = trades.slice().sort((a, b) => b.t - a.t);
   $('nLog').textContent = list.length;
-  const st = stats(list);
-  $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
+  const st = stats(list, 're');
+  $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total ab Entry netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
   let html = '';
   if (!list.length) html = '<div class="nolog">Heute noch keine Trades.</div>';
-  else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Netto</th></tr></thead><tbody>${list.map(t => {
+  else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Ergebnis ab Entry</th></tr></thead><tbody>${list.map(t => {
     const s = t.sym, L = t.dir > 0, open = t.st === 'aktiv' || t.st === 'warte';
-    const live = t.dir * (t.px - (t.fill || t.entry)) / t.d;
-    const res = t.st === 'zu' ? `<td class="${t.r > 0 ? 'pos' : t.r < 0 ? 'neg' : ''}" title="brutto ${sign(t.rg || 0)} R · Gebühren ${(t.cost || 0).toFixed(2)} R">${sign(t.r)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
+    const live = livePnl(t, null).r;
+    const re = t.re != null ? t.re : t.r;
+    const res = t.st === 'zu' ? `<td class="${re > 0 ? 'pos' : re < 0 ? 'neg' : ''}" title="ab Entry: brutto ${sign(t.reg != null ? t.reg : t.rg || 0)} R · Gebühren ${(t.costE != null ? t.costE : t.cost || 0).toFixed(2)} R · realistisch (Einstieg +10 s): ${sign(t.r)} R">${sign(re)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
     return `<tr><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
   }).join('')}</tbody></table>`;
   $('log').innerHTML = html + renderStats();
@@ -807,7 +822,7 @@ function renderStats() {
     row('Trend-Pullback', grp(t => t.setup === 'Trend-Pullback')), row('Squeeze-Ausbruch', grp(t => t.setup === 'Squeeze-Ausbruch')),
     row('Score 78–84', grp(t => t.score < 85)), row('Score 85–89', grp(t => t.score >= 85 && t.score < 90)), row('Score 90–100', grp(t => t.score >= 90))].join('');
   const warn = a.n < 30 ? `<p class="warn">Erst ${a.n} abgeschlossene Trades – statistisch noch nicht aussagekräftig. Ab ca. 100 Trades lässt sich beurteilen, ob der Bot einen echten Vorteil hat. Ein Score von 90 bedeutet nicht 90 % Gewinnchance; ob höhere Scores besser abschneiden, zeigen erst die Zeilen „Score …“.</p>` : a.exp <= 0 ? `<p class="warn">Erwartungswert netto ≤ 0: Der Bot hat in den bisherigen ${a.n} Trades keinen Vorteil gezeigt. Nicht mit echtem Geld handeln.</p>` : '';
-  return `<div class="stats"><h3>Gesamtstatistik Papier-Trades seit ${since}</h3>
+  return `<div class="stats"><h3>Gesamtstatistik Papier-Trades seit ${since} · realistisch gerechnet</h3>
     <div class="kpi"><span>Trades <b>${a.n}</b></span><span>Verpasst <b>${a.miss}</b></span><span>Trefferquote <b>${a.n ? Math.round(a.wr * 100) : 0} %</b></span><span>Erwartung/Trade <b>${sign(a.exp)} R</b></span><span>Profit-Faktor <b>${a.pf === Infinity ? '∞' : a.pf.toFixed(2)}</b></span><span>Ø Gewinn <b>${sign(a.aw)} R</b></span><span>Ø Verlust <b>${sign(a.al)} R</b></span><span>Max. Drawdown <b>${a.dd.toFixed(2)} R</b></span><span>Gebühren total <b>${a.fees.toFixed(2)} R</b></span></div>
     ${warn}
     <table class="st"><thead><tr><th>Gruppe</th><th>Trades</th><th>Verpasst</th><th>Treffer</th><th>Erwartung</th><th>PF</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>

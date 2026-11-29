@@ -602,7 +602,7 @@ function evaluate(sym) {
 function fire(sym, dir, r, A, opt = {}) {
   const X = S[sym], P = X.price, tk = X.tick, T = now(), A5 = A.A5, strat = opt.strat || 'core', dMax = strat === 'fib' ? 2.2 * A5 : 1.6 * A5;
   let d;
-  if (opt.d) d = opt.d;                                // Fibonacci: Stop hinter 78,6 % / Korrekturtief
+  if (opt.d !== undefined) d = opt.d;                 // Fibonacci: Stop hinter dem Korrekturtief (ungültig → Prüfung unten verwirft)
   else { const last8 = A.a1.slice(-8), sw = dir > 0 ? Math.min(...last8.map(x => x.l)) : Math.max(...last8.map(x => x.h)); d = clamp(dir * (P - sw) + 0.15 * A5, 0.6 * A5, 1.6 * A5); }
   const dMin = P * COST / CFG.maxCostR;               // sonst fressen Kosten den Trade
   if (d < dMin) { if (dMax >= dMin) d = dMin; else { X.sc.skip = 'Volatilität zu klein für Gebühren'; return; } }
@@ -611,6 +611,9 @@ function fire(sym, dir, r, A, opt = {}) {
     entry: rd(P), d, sl: rd(P - dir * d), sl0: rd(P - dir * d), tp: [1, 2, 3].map(k => rd(P + dir * k * d)),
     hit: [0, 0, 0], st: 'warte', fillAt: T + CFG.fillDelay, fill: null, be: false, px: P, r: 0, rg: 0, cost: 0, res: '',
     cfg: { fee: CFG.fee, slip: CFG.slip, fillDelay: CFG.fillDelay } };
+  // Plausibilitätsprüfung: Stop und Ziele auf der richtigen Seite, CRV 1/2/3, nur endliche Werte – sonst kein Signal
+  const okT = [t.entry, t.sl, ...t.tp, d].every(fin) && d > 0 && t.dir * (t.entry - t.sl) > 0 && t.tp.every((p, i) => t.dir * (p - t.entry) > 0 && (i === 0 || t.dir * (p - t.tp[i - 1]) > 0));
+  if (!okT) { diag.rejected = (diag.rejected || 0) + 1; return; }
   trades.push(t); if (strat === 'fib') X.armF = { 1: 0, '-1': 0 }; else X.arm = { 1: 0, '-1': 0 };
   post('signal', { tr: t });
 }
@@ -686,7 +689,7 @@ function sendState() {
       k: (() => { const L = X.c['1m'][X.c['1m'].length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
       kAge: X.lastK ? Date.now() - X.lastK : null };
   }
-  post('state', { T: now(), lat, st: status(), evals, fib: FIB, diag: { rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
+  post('state', { T: now(), lat, st: status(), evals, fib: FIB, diag: { rejected: diag.rejected || 0, rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
 }
 async function refreshInfo() {
   try {

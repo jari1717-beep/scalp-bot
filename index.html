@@ -76,6 +76,7 @@ section{padding:18px 0 6px}
 .foot b{font-weight:700}
 .pos{margin-top:8px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px}
 .pos b{color:var(--ink)}
+.fibtag{display:inline-block;vertical-align:middle;font-size:11px;font-weight:800;letter-spacing:.02em;color:#1b0b2e;background:#c084fc;border-radius:5px;padding:1px 6px;margin-left:6px}
 .why{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .why em{font-style:normal;font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:20px;padding:2px 8px}
 /* Charts */
@@ -159,7 +160,7 @@ table.st{min-width:640px;font-size:13px}
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Hirn: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Zwei Strategien laufen parallel: Standard-Engine und Fibonacci (eigene Statistik) · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <script id="engine" type="text/plain">/* ===== SCALP ENGINE v2 – Web Worker =====
@@ -192,7 +193,7 @@ const diag = { rest: 'prüfe', restErr: '', time: 'prüfe', wsM: 'prüfe', wsP: 
 const S = {}, rate = {}, snap = {};
 for (const s of SYMS) {
   S[s] = { sym: s, ok: true, tradable: true, status: '', c: { '1m': [], '5m': [], '15m': [] }, tr: [], liq: [], imb: 0, bookT: 0,
-    fund: 0, price: 0, tick: 0.01, last: 0, lastA: 0, lag: 0, live: '', since: 0, cool: 0, ready: false, arm: { 1: 0, '-1': 0 },
+    fund: 0, price: 0, tick: 0.01, last: 0, lastA: 0, lag: 0, live: '', since: 0, cool: 0, coolF: 0, ready: false, arm: { 1: 0, '-1': 0 }, armF: { 1: 0, '-1': 0 }, fsc: { l: 0, s: 0, wl: [], ws: [], leg: null },
     sc: { l: 0, s: 0, wl: [], ws: [] }, ind: null, gate: ['lädt'], reloadAt: 0 };
   rate[s] = { t: 0, b: 0, k: 0, x: 0 }; snap[s] = { t: 0, b: 0, k: 0, x: 0 };
 }
@@ -459,7 +460,8 @@ function analyse(X, T) {
   const k5 = m5[L5], v20 = m5.slice(L5 - 20, L5).reduce((s, x) => s + x.v, 0) / 20 || 1;
   let lL = 0, lS = 0;
   for (const q of X.liq) if (q.t > T - 300000) { if (q.side === 'SELL') lL += q.n; else lS += q.n; }
-  return { P, vsd, kc, a1, c1, L1, c5, L5, c15, L15, e9a, e21a, r1, e9b, e21b, A5, D5, e50, slope15, bb, sq, vw,
+  const e200 = ema(c15, 200), e50b = ema(c5, 50), A15 = atr(m15, 14)[L15];
+  return { P, vsd, kc, m5, m15, e200, e50b, A15, a1, c1, L1, c5, L5, c15, L15, e9a, e21a, r1, e9b, e21b, A5, D5, e50, slope15, bb, sq, vw,
     n60: f60 / vAvg, n300: f300 / (5 * vAvg), rv: k5.v / v20, vd5: k5.v ? (2 * k5.bv - k5.v) / k5.v : 0, lL, lS, fund: X.fund, imb: X.imb };
 }
 function score(A, dir) {
@@ -498,6 +500,76 @@ function score(A, dir) {
   if (!setup && A.kc && brk && holds && A.rv >= 1.8 && f1 > 0.3 && vd > 0 && (dir * (P - e50[L15]) > 0 || dir * slope15 > 0)) setup = 'Squeeze-Ausbruch';
   return { sc, why, setup };
 }
+/* ---------- Fibonacci-Strategie (läuft parallel, eigene Statistik) ----------
+   Impuls auf abgeschlossenen Kerzen (Swing-Tief → Swing-Hoch bzw. umgekehrt), Korrektur in 38,2–78,6 %,
+   Ablehnungskerze im 1m, 15m-Trend in Trade-Richtung. Bestätigung: Cluster, EMA/VWAP-Confluence, Volumen, RSI, CVD. */
+const FIB = { threshold: 75, minLeg: 3, maxLeg: 15, maxAge: 24, look: 36 };
+const FIBLBL = [[0.382, '38,2 %'], [0.5, '50 %'], [0.618, '61,8 %'], [0.786, '78,6 %']];
+function isPivot(c, i, k, hi) {
+  for (let j = i - k; j <= i + k; j++) { if (j === i || j < 0 || j >= c.length) { if (j < 0 || j >= c.length) return false; continue; }
+    if (hi ? c[j].h > c[i].h || (j < i && c[j].h === c[i].h) : c[j].l < c[i].l || (j < i && c[j].l === c[i].l)) return false; }
+  return true;
+}
+function fibLeg(c, dir, atrv) {        // letzte Impulsbewegung in Richtung dir, danach laufende Korrektur
+  const n = c.length, K = 3;
+  for (let iE = n - 1 - K; iE >= Math.max(K, n - 1 - K - FIB.maxAge); iE--) {
+    if (!isPivot(c, iE, K, dir > 0)) continue;
+    const E = dir > 0 ? c[iE].h : c[iE].l;
+    let broken = false; for (let j = iE + 1; j < n; j++) if (dir > 0 ? c[j].h > E : c[j].l < E) { broken = true; break; }
+    if (broken) return null;                                   // Extrem wurde überschritten → Impuls läuft noch
+    // Start des Impulses = letztes Swing-Tief (Long) bzw. Swing-Hoch (Short) vor dem Extrem – so wie man Fibonacci von Hand zieht
+    let iO = -1;
+    for (let j = iE - 2; j >= Math.max(K, iE - FIB.look); j--) if (isPivot(c, j, K, dir < 0)) { iO = j; break; }
+    if (iO < 0) return null;
+    let O = dir > 0 ? c[iO].l : c[iO].h;
+    for (let j = iO; j < iE; j++) if (dir > 0 ? c[j].l < O : c[j].h > O) { O = dir > 0 ? c[j].l : c[j].h; iO = j; }   // tiefster Punkt des Impulses
+    const leg = dir * (E - O);
+    if (leg < FIB.minLeg * atrv || leg > FIB.maxLeg * atrv) return null;
+    let ext = E; for (let j = iE + 1; j < n; j++) ext = dir > 0 ? Math.min(ext, c[j].l) : Math.max(ext, c[j].h);
+    return { E, O, iE, iO, leg, pull: ext, lv: r => E - dir * r * leg };
+  }
+  return null;
+}
+function fibScore(X, A, dir) {
+  const none = { sc: 0, why: [], setup: null };
+  const { P, m5, m15, A5, A15, a1, r1, L1, e50, L15, slope15, e200, e50b, L5, vw } = A;
+  const g = fibLeg(m5, dir, A5); if (!g) return none;
+  const depth = dir * (g.E - g.pull) / g.leg, cur = dir * (g.E - P) / g.leg;
+  const why = []; let sc = 0;
+  const tr15 = dir * (P - e50[L15]) > 0 && dir * slope15 > 0.12 * A15;   // spürbarer Trend, kein Seitwärtsmarkt
+  if (tr15) { sc += 20; why.push('15m-Trend ' + (dir > 0 ? '↑' : '↓')); }
+  if (dir * (P - e200[L15]) > 0) sc += 5;
+  const lvl = FIBLBL.reduce((b, x) => Math.abs(x[0] - depth) < Math.abs(b[0] - depth) ? x : b);
+  if (depth >= 0.5 && depth <= 0.66) { sc += 20; why.push('Golden Zone ' + lvl[1]); }
+  else if (depth >= 0.382 && depth < 0.5) { sc += 12; why.push('Fib ' + lvl[1]); }
+  else if (depth > 0.66 && depth <= 0.786) { sc += 10; why.push('Fib ' + lvl[1]); }
+  // Ablehnungskerze: letzte abgeschlossene 1m-Kerze dreht aus der Zone
+  const b = a1[a1.length - 1], pb = a1[a1.length - 2], rng = Math.max(1e-12, b.h - b.l);
+  const wick = dir > 0 ? (Math.min(b.o, b.c) - b.l) / rng : (b.h - Math.max(b.o, b.c)) / rng;
+  const body = dir * (b.c - b.o) > 0, engulf = dir > 0 ? b.c > pb.h : b.c < pb.l;
+  const recent = a1.slice(-6), touch = recent.some(k => { const d = dir * (g.E - (dir > 0 ? k.l : k.h)) / g.leg; return d >= 0.382 && d <= 0.8; });
+  const react = touch && body && (wick >= 0.45 || engulf) && dir * (P - b.c) > -0.15 * A5;
+  if (react) { sc += 10 + (engulf ? 5 : 0); why.push(engulf ? 'Engulfing in der Zone' : 'Ablehnungskerze'); }
+  // Cluster mit 15m-Impuls
+  const g15 = fibLeg(m15, dir, A15);
+  if (g15) { const zone = [g.lv(0.5), g.lv(0.618)]; if ([0.382, 0.5, 0.618].some(r => zone.some(z => Math.abs(g15.lv(r) - z) < 0.3 * A5))) { sc += 10; why.push('Fib-Cluster 15m'); } }
+  // Confluence EMA 50 (5m) / VWAP in der Zone
+  const lo = Math.min(g.lv(0.382), g.lv(0.786)), hi = Math.max(g.lv(0.382), g.lv(0.786));
+  if ((e50b[L5] >= lo && e50b[L5] <= hi) || (vw >= lo && vw <= hi)) { sc += 10; why.push('EMA50/VWAP in Zone'); }
+  // Volumen: Korrektur leiser als Impuls
+  const imp = m5.slice(Math.min(g.iO, g.iE), Math.max(g.iO, g.iE) + 1), cor = m5.slice(g.iE + 1);
+  const av = a => a.length ? a.reduce((s, x) => s + x.v, 0) / a.length : 0;
+  if (cor.length && av(cor) < av(imp) * 0.8) { sc += 10; why.push('Volumen fällt in Korrektur'); }
+  const R = dir > 0 ? r1 : r1.map(x => 100 - x);
+  if (Math.min(...R.slice(L1 - 6, L1)) < 35 && R[L1] > R[L1 - 1]) { sc += 5; why.push('RSI dreht'); }
+  sc += 10 * clamp(dir * A.n60 / 0.5, 0, 1); if (dir * A.n60 > 0.15) why.push('CVD ' + (dir > 0 ? 'Käufer' : 'Verkäufer'));
+  sc = Math.round(Math.min(100, sc));
+  const chase = dir * (P - g.pull) / A5;                         // wie weit der Kurs schon vom Korrekturtief weg ist
+  const valid = tr15 && react && depth >= 0.382 && depth <= 0.786 && cur > 0.2 && chase <= 1.2;
+  if (react && chase > 1.2) why.push('schon gelaufen – nicht nachjagen');
+  const sl = g.pull - dir * 0.3 * A5;                              // Stop hinter dem Korrekturtief (Struktur); 78,6 % ist die Invalidierung
+  return { sc, why, setup: valid ? 'Fibonacci ' + lvl[1] : null, d: dir * (P - sl), leg: { E: g.E, O: g.O, depth } };
+}
 function evaluate(sym) {
   const X = S[sym], T = now();
   const A = analyse(X, T);
@@ -507,29 +579,39 @@ function evaluate(sym) {
   const res = { 1: score(A, 1), '-1': score(A, -1) };
   X.sc = { l: res[1].sc, s: res[-1].sc, wl: res[1].why, ws: res[-1].why };
   X.gate = gate(X, T);
-  const busy = trades.some(t => t.sym === sym && (t.st === 'aktiv' || t.st === 'warte'));
+  const busy = trades.some(t => t.sym === sym && t.strat !== 'fib' && (t.st === 'aktiv' || t.st === 'warte'));
   for (const dir of [1, -1]) {
     const r = res[dir];
     const ok = !X.gate.length && r.setup && r.sc >= CFG.threshold && r.sc >= res[-dir].sc + CFG.dominance;
     X.arm[dir] = ok ? X.arm[dir] + 1 : 0;
     if (ok && X.arm[dir] >= CFG.confirm && !busy && T >= X.cool) { fire(sym, dir, r, A); break; }
   }
+  // Fibonacci parallel: eigene Bestätigung, eigener Cooldown, eigene offene Position
+  const fr = { 1: fibScore(X, A, 1), '-1': fibScore(X, A, -1) };
+  X.fsc = { l: fr[1].sc, s: fr[-1].sc, wl: fr[1].why, ws: fr[-1].why, leg: (fr[1].sc >= fr[-1].sc ? fr[1].leg || fr[-1].leg : fr[-1].leg || fr[1].leg) || null };
+  const busyF = trades.some(t => t.sym === sym && t.strat === 'fib' && (t.st === 'aktiv' || t.st === 'warte'));
+  for (const dir of [1, -1]) {
+    const r = fr[dir];
+    const ok = !X.gate.length && r.setup && r.sc >= FIB.threshold && r.d > 0.5 * A.A5 && r.d < 2.2 * A.A5;
+    X.armF[dir] = ok ? X.armF[dir] + 1 : 0;
+    if (ok && X.armF[dir] >= CFG.confirm && !busyF && T >= X.coolF) { fire(sym, dir, r, A, { strat: 'fib', d: r.d }); break; }
+  }
 }
 
 /* ---------- Trades ---------- */
-function fire(sym, dir, r, A) {
-  const X = S[sym], P = X.price, tk = X.tick, T = now(), A5 = A.A5;
-  const last8 = A.a1.slice(-8);
-  const sw = dir > 0 ? Math.min(...last8.map(x => x.l)) : Math.max(...last8.map(x => x.h));
-  let d = clamp(dir * (P - sw) + 0.15 * A5, 0.6 * A5, 1.6 * A5);
+function fire(sym, dir, r, A, opt = {}) {
+  const X = S[sym], P = X.price, tk = X.tick, T = now(), A5 = A.A5, strat = opt.strat || 'core', dMax = strat === 'fib' ? 2.2 * A5 : 1.6 * A5;
+  let d;
+  if (opt.d) d = opt.d;                                // Fibonacci: Stop hinter 78,6 % / Korrekturtief
+  else { const last8 = A.a1.slice(-8), sw = dir > 0 ? Math.min(...last8.map(x => x.l)) : Math.max(...last8.map(x => x.h)); d = clamp(dir * (P - sw) + 0.15 * A5, 0.6 * A5, 1.6 * A5); }
   const dMin = P * COST / CFG.maxCostR;               // sonst fressen Kosten den Trade
-  if (d < dMin) { if (1.6 * A5 >= dMin) d = dMin; else { X.sc.skip = 'Volatilität zu klein für Gebühren'; return; } }
+  if (d < dMin) { if (dMax >= dMin) d = dMin; else { X.sc.skip = 'Volatilität zu klein für Gebühren'; return; } }
   const dec = Math.max(0, Math.round(-Math.log10(tk))), rd = v => +(Math.round(v / tk) * tk).toFixed(dec);
-  const t = { id: sym + '-' + Math.round(T) + '-' + (++seq), sym, dir, setup: r.setup, score: r.sc, why: r.why.slice(0, 6), t: T,
+  const t = { id: sym + '-' + strat + '-' + Math.round(T) + '-' + (++seq), sym, strat, dir, setup: r.setup, score: r.sc, why: r.why.slice(0, 6), t: T,
     entry: rd(P), d, sl: rd(P - dir * d), sl0: rd(P - dir * d), tp: [1, 2, 3].map(k => rd(P + dir * k * d)),
     hit: [0, 0, 0], st: 'warte', fillAt: T + CFG.fillDelay, fill: null, be: false, px: P, r: 0, rg: 0, cost: 0, res: '',
     cfg: { fee: CFG.fee, slip: CFG.slip, fillDelay: CFG.fillDelay } };
-  trades.push(t); X.arm = { 1: 0, '-1': 0 };
+  trades.push(t); if (strat === 'fib') X.armF = { 1: 0, '-1': 0 }; else X.arm = { 1: 0, '-1': 0 };
   post('signal', { tr: t });
 }
 function manage(sym, p, T) {
@@ -557,12 +639,12 @@ function manage(sym, p, T) {
 function finish(t, px, T, why) {
   if (t.st === 'zu' || t.st === 'verpasst') return;                   // nie doppelt schliessen
   t.ct = T; t.res = why;
-  if (px == null) { t.st = 'verpasst'; t.r = 0; t.rg = 0; t.cost = 0; t.re = 0; t.reg = 0; S[t.sym].cool = T + CFG.cooldown; return; }
+  if (px == null) { t.st = 'verpasst'; t.r = 0; t.rg = 0; t.cost = 0; t.re = 0; t.reg = 0; S[t.sym][t.strat === 'fib' ? 'coolF' : 'cool'] = T + CFG.cooldown; return; }
   t.st = 'zu'; t.exit = px;
   const res = result(t, px, why);
   t.re = res.e.net; t.reg = res.e.gross; t.costE = res.e.cost;          // ab angezeigtem Entry (das, was du siehst)
   t.r = res.f.net; t.rg = res.f.gross; t.cost = res.f.cost;            // realistisch: Einstieg 10 s später (Statistik)
-  S[t.sym].cool = T + CFG.cooldown;
+  S[t.sym][t.strat === 'fib' ? 'coolF' : 'cool'] = T + CFG.cooldown;
 }
 /* Ergebnis in R: je 1/3 Position pro TP, Rest zum Ausstiegskurs; Gebühren auf Ein- und Ausstieg, Slippage bei Market-Ausstieg */
 function result(t, px, why) {
@@ -598,13 +680,13 @@ function sendState() {
   const sc = {};
   for (const s of SYMS) {
     const X = S[s];
-    sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
+    sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, fl: X.fsc.l, fs: X.fsc.s, fleg: X.fsc.leg, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
       age: X.last ? now() - X.last : null, lag: Math.round(X.lag), live: X.live || '–', src: diag.src[s] || {},
       n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length,
       k: (() => { const L = X.c['1m'][X.c['1m'].length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
       kAge: X.lastK ? Date.now() - X.lastK : null };
   }
-  post('state', { T: now(), lat, st: status(), evals, diag: { rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
+  post('state', { T: now(), lat, st: status(), evals, fib: FIB, diag: { rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
 }
 async function refreshInfo() {
   try {
@@ -635,7 +717,7 @@ onmessage = e => {
   const m = e.data || {};
   if (m.type === 'start' && !booting) {
     trades = (Array.isArray(m.trades) ? m.trades : []).filter(t => t && t.id && SYMS.includes(t.sym));
-    for (const t of trades) { if (t.st === 'aktiv' && t.fill == null) t.fill = t.entry; if (t.st === 'warte' && !t.fillAt) t.fillAt = t.t + CFG.fillDelay; }
+    for (const t of trades) { if (!t.strat) t.strat = 'core'; if (t.st === 'aktiv' && t.fill == null) t.fill = t.entry; if (t.st === 'warte' && !t.fillAt) t.fillAt = t.t + CFG.fillDelay; }
     boot();
   }
 };
@@ -727,21 +809,22 @@ function chartTrades() {
       for (const t of mine) {
         const L = t.dir > 0;
         const miss = t.st === 'verpasst';
-        mk.push({ time: lt(Math.floor(t.t / 60000) * 60000), position: L ? 'belowBar' : 'aboveBar', color: miss ? '#7f8c86' : L ? '#22c55e' : '#f04646', shape: L ? 'arrowUp' : 'arrowDown', text: (L ? 'LONG ' : 'SHORT ') + hm(t.t) + (miss ? ' verpasst' : '') });
+        mk.push({ time: lt(Math.floor(t.t / 60000) * 60000), position: L ? 'belowBar' : 'aboveBar', color: miss ? '#7f8c86' : L ? '#22c55e' : '#f04646', shape: L ? 'arrowUp' : 'arrowDown', text: (t.strat === 'fib' ? 'FIB ' : '') + (L ? 'LONG ' : 'SHORT ') + hm(t.t) + (miss ? ' verpasst' : '') });
         if (t.st === 'zu' && t.ct) mk.push({ time: lt(Math.floor(t.ct / 60000) * 60000), position: L ? 'aboveBar' : 'belowBar', color: t.r > 0 ? '#22c55e' : t.r < 0 ? '#f04646' : '#c9d1cc', shape: 'circle', text: t.res + ' ' + (t.r > 0 ? '+' : '') + t.r + 'R' });
       }
       mk.sort((a, b) => a.time - b.time);
       try { C.se.setMarkers(mk); } catch (e) {}
     }
-    const act = mine.find(t => t.st === 'aktiv' || t.st === 'warte');
-    const lkey = act ? act.id + act.sl : '';
+    const acts = mine.filter(t => t.st === 'aktiv' || t.st === 'warte');
+    const lkey = acts.map(a => a.id + a.sl).join('|');
     if (lkey !== C.lkey) {
       C.lkey = lkey; C.lines.forEach(l => C.se.removePriceLine(l)); C.lines = [];
-      if (act) {
-        const pl = (price, color, title, style) => C.lines.push(C.se.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+      for (const act of acts) {
+        const pre = act.strat === 'fib' ? 'F·' : '';
+        const pl = (price, color, title, style) => C.lines.push(C.se.createPriceLine({ price, color, title: pre + title, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
         pl(act.entry, '#e9efeb', 'Entry', 0);
         pl(act.sl, act.be ? '#f5c84c' : '#f04646', act.be ? 'Stop' : 'SL', 2);
-        act.tp.forEach((p, i) => pl(p, '#22c55e', 'TP' + (i + 1), 1));
+        act.tp.forEach((p, i) => pl(p, act.strat === 'fib' ? '#c084fc' : '#22c55e', 'TP' + (i + 1), 1));
       }
     }
   }
@@ -771,7 +854,7 @@ function card(t, T) {
     ? `<span>Jetzt einsteigen · ${Math.ceil((ENTRY_WIN - age) / 1000)} s</span>${away > 0.3 ? `<span class="w">Kurs schon ${away.toFixed(1)}R weg – nicht nachjagen</span>` : ''}`
     : `<span>Läuft seit ${mmss(age)}</span><span>max. 30:00</span>`;
   return `<article class="card ${L ? 'L' : 'S'}${isNew ? ' new' : ''}">
-    <div class="ch"><div><b>${NAME[s]}</b><span class="s">${SH[s]}USDT · ${esc(t.setup)} · ${hm(t.t, true)}</span></div><span class="dir">${L ? 'LONG' : 'SHORT'}</span></div>
+    <div class="ch"><div><b>${NAME[s]}${t.strat === 'fib' ? ' <span class="fibtag">FIB</span>' : ''}</b><span class="s">${SH[s]}USDT · ${esc(t.setup)} · ${hm(t.t, true)}</span></div><span class="dir">${L ? 'LONG' : 'SHORT'}</span></div>
     <div class="cta">${cta}</div>
     <div class="lv">
       <div class="row en"><span>Entry</span><b>${fp(s, t.entry)}</b></div>
@@ -812,13 +895,13 @@ function renderLog() {
   $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total ab Entry netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
   let html = '';
   if (!list.length) html = '<div class="nolog">Heute noch keine Trades.</div>';
-  else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Ergebnis ab Entry</th></tr></thead><tbody>${list.map(t => {
+  else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Strategie</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Ergebnis ab Entry</th></tr></thead><tbody>${list.map(t => {
     const s = t.sym, L = t.dir > 0, open = t.st === 'aktiv' || t.st === 'warte';
     const live = livePnl(t, null).r;
     const re = t.re != null ? t.re : t.r;
     const res = t.st === 'zu' ? `<td class="${re > 0 ? 'pos' : re < 0 ? 'neg' : ''}" title="ab Entry: brutto ${sign(t.reg != null ? t.reg : t.rg || 0)} R · Gebühren ${(t.costE != null ? t.costE : t.cost || 0).toFixed(2)} R · realistisch (Einstieg +10 s): ${sign(t.r)} R">${sign(re)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
     const rc = t.st === 'zu' ? (re > 0 ? 'rw' : re < 0 ? 'rl' : 're0') : t.st === 'verpasst' ? 'rm' : '';
-    return `<tr class="${rc}"><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
+    return `<tr class="${rc}"><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${t.strat === 'fib' ? '<span class="fibtag">FIB</span>' : 'Standard'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
   }).join('')}</tbody></table>`;
   $('log').innerHTML = html + renderStats();
 }
@@ -834,8 +917,8 @@ function renderStats() {
   const a = stats(hist), since = new Date(Math.min(...hist.map(t => t.t))).toLocaleDateString('de-CH');
   const row = (lab, x) => `<tr><td>${lab}</td><td>${x.n}</td><td>${x.miss}</td><td>${x.n ? Math.round(x.wr * 100) + ' %' : '–'}</td><td>${x.n ? sign(x.exp) + ' R' : '–'}</td><td>${x.n ? (x.pf === Infinity ? '∞' : x.pf.toFixed(2)) : '–'}</td><td>${x.n ? sign(x.sum) + ' R' : '–'}</td></tr>`;
   const grp = (f) => stats(hist.filter(f));
-  const rows = [row('Alle', a), ...SYMS.map(s => row(NAME[s], grp(t => t.sym === s))), row('Long', grp(t => t.dir > 0)), row('Short', grp(t => t.dir < 0)),
-    row('Trend-Pullback', grp(t => t.setup === 'Trend-Pullback')), row('Squeeze-Ausbruch', grp(t => t.setup === 'Squeeze-Ausbruch')),
+  const rows = [row('Alle', a), row('Standard-Engine', grp(t => t.strat !== 'fib')), row('Fibonacci', grp(t => t.strat === 'fib')), ...SYMS.map(s => row(NAME[s], grp(t => t.sym === s))), row('Long', grp(t => t.dir > 0)), row('Short', grp(t => t.dir < 0)),
+    row('Trend-Pullback', grp(t => t.setup === 'Trend-Pullback')), row('Squeeze-Ausbruch', grp(t => t.setup === 'Squeeze-Ausbruch')), row('Fib Golden Zone (50–61,8 %)', grp(t => /50 %|61,8 %/.test(t.setup || ''))), row('Fib 38,2 % / 78,6 %', grp(t => /38,2 %|78,6 %/.test(t.setup || ''))),
     row('Score 78–84', grp(t => t.score < 85)), row('Score 85–89', grp(t => t.score >= 85 && t.score < 90)), row('Score 90–100', grp(t => t.score >= 90))].join('');
   const warn = a.n < 30 ? `<p class="warn">Erst ${a.n} abgeschlossene Trades – statistisch noch nicht aussagekräftig. Ab ca. 100 Trades lässt sich beurteilen, ob der Bot einen echten Vorteil hat. Ein Score von 90 bedeutet nicht 90 % Gewinnchance; ob höhere Scores besser abschneiden, zeigen erst die Zeilen „Score …“.</p>` : a.exp <= 0 ? `<p class="warn">Erwartungswert netto ≤ 0: Der Bot hat in den bisherigen ${a.n} Trades keinen Vorteil gezeigt. Nicht mit echtem Geld handeln.</p>` : '';
   return `<div class="stats"><h3>Gesamtstatistik Papier-Trades seit ${since} · realistisch gerechnet</h3>
@@ -861,7 +944,7 @@ function renderTop() {
     ag.title = 'Zeit seit dem letzten Trade auf Binance';
     
     const paused = x.gate && x.gate.length;
-    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span>`;
+    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>`;
     $('na-' + s).style.display = x.ok ? 'none' : 'flex';
   }
 }
@@ -1001,7 +1084,7 @@ const brain = (() => {
   const TYPE = { t: ['Trades', '#38ffb4'], b: ['Orderbuch', '#36b6ff'], k: ['Kerzen', '#ffb52e'], x: ['Liq · Funding', '#ff40c4'] };
   const HUBS = [['EMA 9/21', 'k', -1, 0.55, 0.62], ['EMA 50', 'k', 1, 0.62, 0.55], ['VWAP', 'k', -1, 0.25, 0.05], ['RSI 7', 'k', 1, 0.3, -0.05], ['ATR 14', 'k', -1, 0.75, -0.35],
     ['ADX', 'k', 1, 0.72, -0.4], ['Bollinger', 'k', -1, 0.05, -0.62], ['Volumen', 'k', 1, 0.05, 0.75], ['CVD', 't', -1, -0.15, 0.62], ['Orderbuch', 'b', 1, -0.12, -0.7],
-    ['Liquidationen', 'x', -1, -0.38, 0.2], ['Funding', 'x', 1, -0.36, 0.25]];
+    ['Liquidationen', 'x', -1, -0.38, 0.2], ['Funding', 'x', 1, -0.36, 0.25], ['Fibonacci', 'k', 1, 0.86, 0.05]];
   const hubs = HUBS.map(([name, type, side, y, z]) => {
     const x = side * Math.sqrt(Math.max(0.05, 1 - y * y - z * z)) * 0.95;
     const d = new T3.Vector3(x, y, z).normalize();

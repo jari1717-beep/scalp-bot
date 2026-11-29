@@ -317,6 +317,7 @@ function handle(st, d, src) {
     if (fin(a)) X.lastA = a;
     if (fin(+d.E)) X.lag = X.lag * 0.9 + Math.max(0, now() - d.E) * 0.1;
     X.price = p; X.last = T;
+    tradeCandle(X, p, q, T, !d.m);
     const sec = Math.floor(T / 1000) * 1000, lb = X.tr[X.tr.length - 1];   // Orderflow in 1-s-Blöcken: Speicher begrenzt
     if (lb && lb.t === sec) lb.d += d.m ? -q : q; else X.tr.push({ t: sec, d: d.m ? -q : q });
     rate[sym].t++; manage(sym, p, now());
@@ -324,7 +325,7 @@ function handle(st, d, src) {
     const k = d.k, c = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, bv: +k.V };
     if (!validK(c)) { diag.bad++; return; }
     if (X.c[k.i]) merge(X.c[k.i], c);
-    rate[sym].k++;
+    rate[sym].k++; X.lastK = Date.now();
     if (k.i === '1m') post('k', { sym, k: { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c } });
   } else if (t === 'markPrice') {
     if (fin(+d.r)) X.fund = +d.r; rate[sym].x++;
@@ -332,6 +333,15 @@ function handle(st, d, src) {
     const o = d.o, n = +o.q * +o.ap; if (fin(n)) X.liq.push({ t: +o.T, side: o.S, n }); rate[sym].x += 5;
   } else if (t.startsWith('depth')) {
     book(X, d); rate[sym].b++;
+  }
+}
+/* Kerzen aus Einzel-Trades nachführen – damit Chart und Analyse nicht vom Kerzen-Stream abhängen.
+   Kommt die offizielle Kerze von Binance, überschreibt sie diese Werte (exakt). */
+function tradeCandle(X, p, q, T, buy) {
+  for (const tf in TFS) {
+    const ms = TFS[tf], t0 = Math.floor(T / ms) * ms, arr = X.c[tf], L = arr[arr.length - 1];
+    if (L && L.t === t0) { if (p > L.h) L.h = p; if (p < L.l) L.l = p; L.c = p; L.v += q; if (buy) L.bv += q; }
+    else if (!L || t0 > L.t) { arr.push({ t: t0, o: L ? L.c : p, h: Math.max(p, L ? L.c : p), l: Math.min(p, L ? L.c : p), c: p, v: q, bv: buy ? q : 0 }); if (arr.length > 1700) arr.shift(); }
   }
 }
 function book(X, d) {
@@ -590,7 +600,9 @@ function sendState() {
     const X = S[s];
     sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
       age: X.last ? now() - X.last : null, lag: Math.round(X.lag), live: X.live || '–', src: diag.src[s] || {},
-      n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length };
+      n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length,
+      k: (() => { const L = X.c['1m'][X.c['1m'].length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
+      kAge: X.lastK ? Date.now() - X.lastK : null };
   }
   post('state', { T: now(), lat, st: status(), evals, diag: { rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
 }
@@ -864,7 +876,7 @@ function renderDiag() {
   if ($('diag').hidden) return;
   const sys = `<div><b>Verbindung zu Binance</b>${P('Server-Zeit', g.time || '–')}${P('Kerzen-Historie (REST)', g.rest === 'ok' ? 'ok' : g.rest === 'fehler' ? 'fehler: ' + (g.restErr || '') : g.rest || '–')}${P('Live-Trades & Kerzen', g.wsM || '–')}${P('Orderbuch', g.wsP || '–')}${P('Ersatzquelle Spot', g.wsF || 'aus')}${P('Verworfene Events (ungültig / doppelt)', (g.bad || 0) + ' / ' + (g.dup || 0), '')}${P('Kerzen nachgeladen (Lücken)', String(g.reloads || 0), '')}</div>`;
   const per = SYMS.map(s => { const x = state.sc[s] || {}, src = x.src || {}, sec = x.age == null ? null : x.age / 1000;
-    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
+    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
   const hint = state.st === 'live' ? 'Alles verbunden. Daten kommen direkt von Binance Futures, Analyse jede Sekunde.'
     : state.st === 'ersatz' ? 'Binance Futures antwortet nicht – BTC, ETH und Gold laufen über den Binance-Spot-Datenserver weiter. Der Bot wechselt automatisch zurück, sobald Futures wieder erreichbar ist.'
     : 'Keine Live-Daten. Prüfe: Internet an? VPN/Firewall/Adblocker blockiert binance.com? Datei in Chrome geöffnet? Der Bot versucht automatisch weiter, neu zu verbinden.';
@@ -1171,6 +1183,7 @@ W.onmessage = e => {
   const m = e.data;
   if (m.type === 'state') {
     state = m; offset = m.T - Date.now(); trades = m.trades || [];
+    for (const s of SYMS) { const x = m.sc[s]; if (x && x.k) upd(s, x.k); }   // Chart folgt immer dem Live-Kurs
     renderTop(); renderDiag(); renderActive(m.T); renderLog(); chartTrades();
     store.set('scalp-trades', { day: new Date().toDateString(), list: trades });
     saveHistory();

@@ -109,7 +109,7 @@ tr.rm td{color:var(--mut)}
 .warn{background:rgba(245,200,76,.1);border:1px solid rgba(245,200,76,.35);color:#f3dc9a;border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0 12px}
 .note{color:var(--mut);font-size:12.5px;margin:10px 0}
 table.st{min-width:640px;font-size:13px}
-.chd .pz{color:var(--y)}.chd .on{color:var(--g)}
+.chd .pz{color:var(--y)}.chd .on{color:var(--g)}.chd .fibst{color:#c4b5fd}
 /* Hirn */
 .brainbox{position:relative;height:640px;background:radial-gradient(ellipse at 50% 42%,#1b1022 0,#0d0a14 38%,#07080a 75%);border:1px solid var(--line);border-radius:18px;overflow:hidden;touch-action:pan-y}
 #brainGL{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}#brainGL:active{cursor:grabbing}
@@ -529,30 +529,40 @@ function isPivot(c, i, k, hi) {
     if (hi ? c[j].h > c[i].h || (j < i && c[j].h === c[i].h) : c[j].l < c[i].l || (j < i && c[j].l === c[i].l)) return false; }
   return true;
 }
-function fibLeg(c, dir, atrv) {        // letzte Impulsbewegung in Richtung dir, danach laufende Korrektur
-  const n = c.length, K = 3;
+function fibLeg(c, dir, atrv, why) {   // letzte Impulsbewegung in Richtung dir, danach laufende Korrektur (why.r = Grund, wenn keiner)
+  const n = c.length, K = 3, W = why || {};
+  W.r = 'kein bestätigter Swing in den letzten 2 h';
   for (let iE = n - 1 - K; iE >= Math.max(K, n - 1 - K - FIB.maxAge); iE--) {
     if (!isPivot(c, iE, K, dir > 0)) continue;
     const E = dir > 0 ? c[iE].h : c[iE].l;
     let broken = false; for (let j = iE + 1; j < n; j++) if (dir > 0 ? c[j].h > E : c[j].l < E) { broken = true; break; }
-    if (broken) return null;                                   // Extrem wurde überschritten → Impuls läuft noch
+    if (broken) { W.r = dir > 0 ? 'Aufwärtsimpuls läuft noch (neue Hochs)' : 'Abwärtsimpuls läuft noch (neue Tiefs)'; return null; }   // Extrem überschritten → Impuls läuft noch
     // Start des Impulses = letztes Swing-Tief (Long) bzw. Swing-Hoch (Short) vor dem Extrem – so wie man Fibonacci von Hand zieht
     let iO = -1;
     for (let j = iE - 2; j >= Math.max(K, iE - FIB.look); j--) if (isPivot(c, j, K, dir < 0)) { iO = j; break; }
-    if (iO < 0) return null;
+    if (iO < 0) {                                              // kein Zwischen-Swing (starker, gleichmässiger Trend): Start = Extrem vor dem Impuls
+      let best = dir > 0 ? Infinity : -Infinity;
+      for (let j = Math.max(0, iE - FIB.look); j < iE - 2; j++) if (dir > 0 ? c[j].l < best : c[j].h > best) { best = dir > 0 ? c[j].l : c[j].h; iO = j; }
+    }
+    if (iO < 0) { W.r = 'kein Startpunkt für den Impuls'; return null; }
     let O = dir > 0 ? c[iO].l : c[iO].h;
     for (let j = iO; j < iE; j++) if (dir > 0 ? c[j].l < O : c[j].h > O) { O = dir > 0 ? c[j].l : c[j].h; iO = j; }   // tiefster Punkt des Impulses
     const leg = dir * (E - O);
-    if (leg < FIB.minLeg * atrv || leg > FIB.maxLeg * atrv) return null;
+    if (leg < FIB.minLeg * atrv) { W.r = 'Impuls zu klein (' + (Math.floor(leg / atrv * 10) / 10).toFixed(1) + ' ATR, min. ' + FIB.minLeg + ')'; return null; }
+    if (leg > FIB.maxLeg * atrv) { W.r = 'Impuls zu gross (' + (Math.ceil(leg / atrv * 10) / 10).toFixed(1) + ' ATR, max. ' + FIB.maxLeg + ')'; return null; }
+    W.r = '';
     let ext = E; for (let j = iE + 1; j < n; j++) ext = dir > 0 ? Math.min(ext, c[j].l) : Math.max(ext, c[j].h);
     return { E, O, iE, iO, leg, pull: ext, lv: r => E - dir * r * leg };
   }
+  // kein bestätigter Swing: steht das Extrem in den letzten Kerzen, läuft der Impuls noch
+  const w = c.slice(Math.max(0, n - 1 - K - FIB.maxAge)), ext = dir > 0 ? Math.max(...w.map(k => k.h)) : Math.min(...w.map(k => k.l));
+  if (w.slice(-K - 1).some(k => (dir > 0 ? k.h : k.l) === ext)) W.r = dir > 0 ? 'Aufwärtsimpuls läuft noch (neue Hochs)' : 'Abwärtsimpuls läuft noch (neue Tiefs)';
   return null;
 }
 /* Fibonacci in Bausteinen: fibParts misst alles, fibDecide entscheidet je nach Variante (live = volle Strategie). */
-function fibParts(X, A, dir) {
+function fibParts(X, A, dir, why) {
   const { P, m5, m15, A5, A15, a1, r1, L1, e50, L15, slope15, e200, e50b, L5, vw } = A;
-  const g = fibLeg(m5, dir, A5); if (!g) return null;
+  const g = fibLeg(m5, dir, A5, why); if (!g) return null;
   const depth = dir * (g.E - g.pull) / g.leg, cur = dir * (g.E - P) / g.leg;
   const tr15 = dir * (P - e50[L15]) > 0 && dir * slope15 > 0.12 * A15;   // spürbarer Trend, kein Seitwärtsmarkt
   const e200ok = dir * (P - e200[L15]) > 0;
@@ -590,8 +600,12 @@ function fibDecide(p, v) {
   return { sc, valid };
 }
 function fibScore(X, A, dir) {
-  const p = fibParts(X, A, dir); if (!p) return { sc: 0, why: [], setup: null };
+  const W = {}, p = fibParts(X, A, dir, W); if (!p) return { sc: 0, why: [], setup: null, status: W.r || 'kein Impuls' };
   const { sc, valid } = fibDecide(p, FIB_FULL), why = [];
+  const pc = Math.round(p.depth * 100) + ' %';
+  const status = p.depth > 0.786 ? 'Korrektur ' + pc + ' – über 78,6 %, ungültig' : !p.inZone ? 'Korrektur ' + pc + ' – wartet auf 38,2 %'
+    : !p.tr15 ? 'Korrektur ' + pc + ' – kein 15m-Trend' : !p.react ? 'in Zone (' + pc + ') – wartet auf Ablehnungskerze'
+    : p.chase > 1.2 ? 'schon gelaufen – nicht nachjagen' : sc < FIB.threshold ? 'Setup da, Score ' + sc + ' < ' + FIB.threshold : 'Setup gültig';
   if (p.tr15) why.push('15m-Trend ' + (dir > 0 ? '↑' : '↓'));
   if (p.zoneScore === 20) why.push('Golden Zone ' + p.lvl[1]); else if (p.zoneScore) why.push('Fib ' + p.lvl[1]);
   if (p.react) why.push(p.engulf ? 'Engulfing in der Zone' : 'Ablehnungskerze');
@@ -602,7 +616,7 @@ function fibScore(X, A, dir) {
   if (p.cvdRaw > 0.15) why.push('CVD ' + (dir > 0 ? 'Käufer' : 'Verkäufer'));
   if (p.react && p.chase > 1.2) why.push('schon gelaufen – nicht nachjagen');
   // Hinweis: Live-Bedingung = fibDecide(FIB_FULL); identisch zur vorherigen Version (Tests)
-  return { sc, why, setup: valid ? 'Fibonacci ' + p.lvl[1] : null, d: p.d, leg: p.leg };
+  return { sc, why, setup: valid ? 'Fibonacci ' + p.lvl[1] : null, d: p.d, leg: p.leg, status };
 }
 function evaluate(sym) {
   const X = S[sym], T = now();
@@ -622,7 +636,7 @@ function evaluate(sym) {
   }
   // Fibonacci parallel: eigene Bestätigung, eigener Cooldown, eigene offene Position
   const fr = { 1: fibScore(X, A, 1), '-1': fibScore(X, A, -1) };
-  X.fsc = { l: fr[1].sc, s: fr[-1].sc, wl: fr[1].why, ws: fr[-1].why, leg: (fr[1].sc >= fr[-1].sc ? fr[1].leg || fr[-1].leg : fr[-1].leg || fr[1].leg) || null };
+  X.fsc = { st: { l: fr[1].status, s: fr[-1].status }, l: fr[1].sc, s: fr[-1].sc, wl: fr[1].why, ws: fr[-1].why, leg: (fr[1].sc >= fr[-1].sc ? fr[1].leg || fr[-1].leg : fr[-1].leg || fr[1].leg) || null };
   const busyF = trades.some(t => t.sym === sym && t.strat === 'fib' && (t.st === 'aktiv' || t.st === 'warte'));
   for (const dir of [1, -1]) {
     const r = fr[dir];
@@ -724,7 +738,7 @@ function sendState() {
   const sc = {};
   for (const s of SYMS) {
     const X = S[s];
-    sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, fl: X.fsc.l, fs: X.fsc.s, fleg: X.fsc.leg, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
+    sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, fl: X.fsc.l, fs: X.fsc.s, fleg: X.fsc.leg, fst: X.fsc.st || null, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
       age: X.last ? now() - X.last : null, lag: Math.round(X.lag), live: X.live || '–', src: diag.src[s] || {},
       n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length,
       k: (() => { const L = X.c['1m'][X.c['1m'].length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
@@ -1140,6 +1154,12 @@ function renderStats() {
 }
 
 /* ---------- Kopfzeile ---------- */
+function fibTxt(x) {           // warum Fibonacci gerade 0 zeigt bzw. wo es steht
+  const st = x.fst; if (!st) return '';
+  const up = /Korrektur|Zone|Setup|gelaufen/.test(st.l), dn = /Korrektur|Zone|Setup|gelaufen/.test(st.s);
+  const pick = up && (!dn || (x.fl || 0) >= (x.fs || 0)) ? '↑ ' + st.l : dn ? '↓ ' + st.s : /läuft/.test(st.s) ? '↓ ' + st.s : /läuft/.test(st.l) ? '↑ ' + st.l : '↓ ' + st.s;
+  return ` <span class="fibst">(${esc(pick)})</span>`;
+}
 function renderTop() {
   if (!state) return;
   const st = state.st, d = $('dot');
@@ -1155,7 +1175,7 @@ function renderTop() {
     ag.title = 'Zeit seit dem letzten Trade auf Binance';
     
     const paused = x.gate && x.gate.length;
-    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>`;
+    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>${fibTxt(x)}`;
     $('na-' + s).style.display = x.ok ? 'none' : 'flex';
   }
 }
@@ -1170,7 +1190,7 @@ function renderDiag() {
   if ($('diag').hidden) return;
   const sys = `<div><b>Verbindung zu Binance</b>${P('Server-Zeit', g.time || '–')}${P('Kerzen-Historie (REST)', g.rest === 'ok' ? 'ok' : g.rest === 'fehler' ? 'fehler: ' + (g.restErr || '') : g.rest || '–')}${P('Live-Trades & Kerzen', g.wsM || '–')}${P('Orderbuch', g.wsP || '–')}${P('Ersatzquelle Spot', g.wsF || 'aus')}${P('Verworfene Events (ungültig / doppelt)', (g.bad || 0) + ' / ' + (g.dup || 0), '')}${P('Kerzen nachgeladen (Lücken)', String(g.reloads || 0), '')}</div>`;
   const per = SYMS.map(s => { const x = state.sc[s] || {}, src = x.src || {}, sec = x.age == null ? null : x.age / 1000;
-    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
+    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${x.fst ? P('Fibonacci Long', x.fst.l, /gültig/.test(x.fst.l) ? 'ok' : '') + P('Fibonacci Short', x.fst.s, /gültig/.test(x.fst.s) ? 'ok' : '') : ''}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
   const hint = state.st === 'live' ? 'Alles verbunden. Daten kommen direkt von Binance Futures, Analyse jede Sekunde.'
     : state.st === 'ersatz' ? 'Binance Futures antwortet nicht – BTC, ETH und Gold laufen über den Binance-Spot-Datenserver weiter. Der Bot wechselt automatisch zurück, sobald Futures wieder erreichbar ist.'
     : 'Keine Live-Daten. Prüfe: Internet an? VPN/Firewall/Adblocker blockiert binance.com? Datei in Chrome geöffnet? Der Bot versucht automatisch weiter, neu zu verbinden.';

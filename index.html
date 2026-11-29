@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scalp Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js" integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#090c0b;--panel:#0f1412;--panel2:#131a17;--line:rgba(255,255,255,.07);--ink:#e9efeb;--mut:#7f8c86;--g:#22c55e;--gs:rgba(34,197,94,.14);--r:#f04646;--rs:rgba(240,70,70,.14);--y:#f5c84c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip}
+.wrap{max-width:1680px;margin:0 auto;padding:0 max(2vw,14px)}
+header.top{position:sticky;top:0;z-index:20;background:rgba(9,12,11,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-block:10px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;margin-right:auto}
+.brand small{font-weight:500;color:var(--mut);font-size:13px;margin-left:8px}
+.stat{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.dot{width:9px;height:9px;border-radius:50%;background:#555}
+.dot.live{background:var(--g);box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:ping 1.6s infinite}
+.dot.teilweise,.dot.ersatz{background:var(--y)}.dot.getrennt{background:var(--r)}
+@keyframes ping{70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.chk{background:none;border:1px solid var(--line);border-radius:8px;height:34px;padding:0 10px;cursor:pointer;font:500 13px Inter}.chk .arr{font-size:11px}
+.diag{padding-bottom:14px}
+.dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.dg>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px}
+.dg b{display:block;font-size:14px;margin-bottom:4px}
+.dg p{margin:2px 0;display:flex;justify-content:space-between;gap:8px;color:var(--mut)}
+.dg p span:last-child{color:var(--ink);font-weight:600;text-align:right}
+.ok{color:var(--g)!important}.bad{color:var(--r)!important}.mid{color:var(--y)!important}
+.dhint{margin:10px 0 0;font-size:13px;color:var(--mut)}
+.chd .age{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.chd .age i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.clock{font-weight:700;font-size:16px;color:var(--ink)}
+.bal{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.bal input{width:110px;height:34px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:600 15px Inter;padding:0 8px;text-align:right}
+button.snd{height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:600 13px Inter;padding:0 12px;cursor:pointer}
+button.snd.off{color:var(--y);border-color:rgba(245,200,76,.4)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+h2{font-size:14px;font-weight:700;color:var(--mut);margin:0 0 10px;display:flex;align-items:center;gap:10px}
+h2 .n{background:var(--panel2);color:var(--ink);border-radius:20px;padding:1px 9px;font-size:12px}
+section{padding:18px 0 6px}
+/* aktive Trades */
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:22px;color:var(--mut);display:flex;align-items:center;gap:12px;font-size:14px}
+.empty .dot{background:var(--mut);animation:none}
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px;overflow:hidden}
+.card.L{border-color:rgba(34,197,94,.45);background:linear-gradient(180deg,var(--gs),transparent 45%),var(--panel)}
+.card.S{border-color:rgba(240,70,70,.45);background:linear-gradient(180deg,var(--rs),transparent 45%),var(--panel)}
+.card.new{animation:glow 1.2s ease-in-out infinite alternate}
+.card.L.new{--c:rgba(34,197,94,.55)}.card.S.new{--c:rgba(240,70,70,.55)}
+@keyframes glow{from{box-shadow:0 0 0 0 var(--c)}to{box-shadow:0 0 26px 2px var(--c)}}
+.ch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ch b{font-size:22px;font-weight:800;letter-spacing:-.02em;display:block;line-height:1.1}
+.ch span.s{font-size:12.5px;color:var(--mut)}
+.dir{font-weight:800;font-size:15px;padding:6px 12px;border-radius:9px;color:#06110a}
+.L .dir{background:var(--g)}.S .dir{background:var(--r);color:#fff}
+.cta{margin:12px 0 10px;font-weight:700;font-size:14px;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.new .cta{background:var(--ink);color:#06110a}
+.cta .w{color:var(--y)}.new .cta .w{color:#8a5a00}
+.lv{display:grid;gap:4px}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.025)}
+.row span{color:var(--mut);font-size:13px;font-weight:600}
+.row b{font-size:17px;font-weight:700;white-space:nowrap}
+.row.en b{font-size:20px}
+.row.sl b{color:var(--r)}.row.tp b{color:var(--g)}
+.row.hit{background:var(--gs)}.row.hit span{color:var(--g)}
+.row.sl.be b{color:var(--ink)}
+.row i{font-style:normal;font-size:11px;font-weight:700;background:var(--y);color:#241a00;border-radius:4px;padding:1px 5px;margin-left:6px}
+.meter{position:relative;height:8px;border-radius:4px;margin:12px 2px 4px;background:linear-gradient(90deg,var(--r) 0 25%,rgba(255,255,255,.12) 25% 25.4%,var(--g) 25.4%);opacity:.85}
+.meter u{position:absolute;top:-4px;width:3px;height:16px;border-radius:2px;background:#fff;box-shadow:0 0 8px #fff;transform:translateX(-1px)}
+.mlab{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+.foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px}
+.foot b{font-weight:700}
+.pos{margin-top:8px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px}
+.pos b{color:var(--ink)}
+.why{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.why em{font-style:normal;font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:20px;padding:2px 8px}
+/* Charts */
+.grid4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
+.chd{display:flex;align-items:baseline;gap:10px;padding:10px 14px 0;flex-wrap:wrap}
+.chd b{font-size:16px;font-weight:800}.chd .px{font-size:16px;font-weight:700}.chd .sc{margin-left:auto;font-size:12px;color:var(--mut)}
+.chd .sc .l{color:var(--g)}.chd .sc .s{color:var(--r)}
+.chart{height:330px}
+.na{position:absolute;inset:40px 0 0;display:none;align-items:center;justify-content:center;color:var(--mut);background:rgba(9,12,11,.75);font-size:14px;text-align:center;padding:20px}
+/* Log */
+.logwrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;min-width:820px}
+th{text-align:right;color:var(--mut);font-weight:600;font-size:12.5px;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}
+tr:last-child td{border-bottom:0}
+td.L{color:var(--g);font-weight:700}td.S{color:var(--r);font-weight:700}
+td.h{color:var(--g);font-weight:700}td.h::after{content:" ✓"}
+td.pos{color:var(--g);font-weight:700}td.neg{color:var(--r);font-weight:700}
+.sum{font-size:13px;color:var(--mut);margin-left:auto;font-weight:500}
+.sum b{color:var(--ink)}
+.nolog{padding:18px;color:var(--mut)}
+.stats{border-top:1px solid var(--line);padding:16px 14px 6px}
+.stats h3{margin:0 0 10px;font-size:14px}
+.kpi{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--mut);margin-bottom:10px}.kpi b{color:var(--ink)}
+.warn{background:rgba(245,200,76,.1);border:1px solid rgba(245,200,76,.35);color:#f3dc9a;border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0 12px}
+.note{color:var(--mut);font-size:12.5px;margin:10px 0}
+table.st{min-width:640px;font-size:13px}
+.chd .pz{color:var(--y)}.chd .on{color:var(--g)}
+/* Hirn */
+.brainbox{position:relative;height:640px;background:radial-gradient(ellipse at 50% 42%,#1b1022 0,#0d0a14 38%,#07080a 75%);border:1px solid var(--line);border-radius:18px;overflow:hidden;touch-action:pan-y}
+#brainGL{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}#brainGL:active{cursor:grabbing}
+.b3o{position:absolute;inset:0;pointer-events:none}
+.b3h{position:absolute;left:0;top:0;margin:-24px 0 0 10px;font:700 12px Inter,system-ui;color:#fff;white-space:nowrap;padding:2px 7px;border-radius:6px;background:rgba(8,8,14,.55);border-left:2px solid var(--c);text-shadow:0 0 8px var(--c);will-change:transform,opacity}
+.b3p{position:absolute;left:0;top:0;width:170px;margin:-44px 0 0 -85px;background:rgba(12,12,20,.72);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 10px;backdrop-filter:blur(6px);will-change:transform}
+.b3p b{font-size:14px}.b3p .pp{float:right;font-weight:700;font-size:13px}
+.b3p .bars{display:grid;grid-template-columns:1fr 26px;gap:3px 6px;align-items:center;margin-top:6px}
+.b3p i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}.b3p i u{display:block;height:100%;width:0;border-radius:3px}
+.b3p i.l u{background:#22c55e}.b3p i.s u{background:#f04646}.b3p em{font-style:normal;font-size:12px;text-align:right}
+.b3p small{display:block;margin-top:4px;font-size:11px}.b3p small.pz{color:var(--y)}.b3p small.on{color:var(--g)}
+.b3f{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 18px;font-size:12.5px;color:#9fb0a8;pointer-events:none}
+.b3f .lg{display:flex;gap:12px;flex-wrap:wrap}.b3f .lg i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);margin-right:5px}
+.b3err{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);padding:20px;text-align:center}
+.brainbox.narrow .b3p{width:150px;margin-left:-75px}.brainbox.narrow .b3h{font-size:11px}.brainbox.narrow .b3f{font-size:11px;gap:4px;justify-content:center;text-align:center}.brainbox.narrow .b3f .lg{gap:8px;justify-content:center}.brainbox.narrow .wide{display:none}
+.disc{color:var(--mut);font-size:12.5px;padding:16px 0 28px}
+@media(max-width:900px){.grid4{grid-template-columns:minmax(0,1fr)}.chart{height:280px}.brainbox{height:560px}}
+@media(max-width:560px){.bar{gap:10px}.brand small{display:none}.brainbox{height:620px}}
+@media(prefers-reduced-motion:reduce){.card.new,.dot.live{animation:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar">
+  <div class="brand">Scalp Bot<small>BTC · ETH · Gold · Silber · Binance Futures</small></div>
+  <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
+  <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
+  <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
+  <button class="snd off" id="snd">Sound aktivieren</button>
+</div><div class="wrap diag" id="diag" hidden></div></header>
+
+<main class="wrap">
+  <section>
+    <h2>Aktive Trades <span class="n" id="nAct">0</span></h2>
+    <div id="active"></div>
+  </section>
+
+  <section>
+    <h2>Charts · 1 Minute</h2>
+    <div class="grid4" id="charts"></div>
+  </section>
+
+  <section>
+    <h2>Trades heute <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
+    <div class="logwrap" id="log"></div>
+  </section>
+
+  <section>
+    <h2>Engine · Live-Datenfluss</h2>
+    <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Hirn: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
+  </section>
+  <p class="disc">Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+</main>
+
+<script id="engine" type="text/plain">/* ===== SCALP ENGINE v2 – Web Worker =====
+   Grundsätze: nur abgeschlossene Kerzen für Indikatoren, Signale nur mit frischen Futures-Daten,
+   jeder Trade inkl. Gebühren, Slippage und verpasster Einstiege. */
+const SYMS = ['BTCUSDT', 'ETHUSDT', 'XAUUSDT', 'XAGUSDT'];
+const REST = 'https://fapi.binance.com';
+const SPOT_REST = 'https://data-api.binance.vision';
+const WSM = 'wss://fstream.binance.com/market/stream?streams=';
+const WSP = 'wss://fstream.binance.com/public/stream?streams=';
+const WSF = 'wss://data-stream.binance.vision/stream?streams=';
+const SPOT_ALT = { BTCUSDT: 'BTCUSDT', ETHUSDT: 'ETHUSDT', XAUUSDT: 'PAXGUSDT' };
+const FROM_SPOT = { PAXGUSDT: 'XAUUSDT' };
+const TFS = { '1m': 60000, '5m': 300000, '15m': 900000 };
+const LIM = { '1m': 1500, '5m': 500, '15m': 300 };
+const CFG = {
+  threshold: 78, dominance: 20, confirm: 2,
+  fee: 0.0005,          // Taker-Gebühr pro Seite (Binance Futures Standard)
+  slip: 0.0001,         // angenommene Slippage pro Market-Order
+  maxCostR: 0.4,        // Gebühren+Slippage dürfen max. 0.4R kosten → bestimmt Mindest-Stop
+  maxHold: 30 * 60000, cooldown: 5 * 60000,
+  fillDelay: 10000,     // Annahme: du steigst 10 s nach dem Signal ein
+  missR: 0.3,           // Ausführung >0.3R schlechter als Signalpreis = Entry verpasst
+  staleTrade: 10000, staleBook: 5000, staleWs: 3000, maxLag: 2000, warmup: 5000
+};
+const COST = 2 * (CFG.fee + CFG.slip);   // Kosten Round-Trip in % vom Preis
+
+let off = 0, offOk = false, lat = 0, trades = [], started = false, seq = 0, evals = 0;
+const diag = { rest: 'prüfe', restErr: '', time: 'prüfe', wsM: 'prüfe', wsP: 'prüfe', wsF: 'aus', tries: { m: 0, p: 0 }, src: {}, bad: 0, dup: 0, gaps: 0, reloads: 0 };
+const S = {}, rate = {}, snap = {};
+for (const s of SYMS) {
+  S[s] = { sym: s, ok: true, tradable: true, status: '', c: { '1m': [], '5m': [], '15m': [] }, tr: [], liq: [], imb: 0, bookT: 0,
+    fund: 0, price: 0, tick: 0.01, last: 0, lastA: 0, lag: 0, live: '', since: 0, cool: 0, ready: false, arm: { 1: 0, '-1': 0 },
+    sc: { l: 0, s: 0, wl: [], ws: [] }, ind: null, gate: ['lädt'], reloadAt: 0 };
+  rate[s] = { t: 0, b: 0, k: 0, x: 0 }; snap[s] = { t: 0, b: 0, k: 0, x: 0 };
+}
+const conn = { m: null, p: null, f: null, lastM: 0, lastP: 0, lastF: 0, openM: 0, openP: 0, retry: { m: 0, p: 0 } };
+const now = () => Date.now() + off;
+const post = (type, d) => postMessage(Object.assign({ type }, d || {}));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fin = v => typeof v === 'number' && isFinite(v);
+
+/* ---------- REST ---------- */
+async function j(u) {
+  const t0 = Date.now(), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
+  let r;
+  try { r = await fetch(u.startsWith('http') ? u : REST + u, { signal: ac.signal, cache: 'no-store' }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : 'blockiert/offline'); }
+  finally { clearTimeout(to); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const x = await r.json(); lat = Date.now() - t0; return x;
+}
+async function syncTime() {
+  for (const u of ['/fapi/v1/time', SPOT_REST + '/api/v3/time']) {
+    try { const t0 = Date.now(); const r = await j(u); off = r.serverTime - (t0 + Date.now()) / 2; offOk = true; diag.time = u.startsWith('/') ? 'ok' : 'ok (Spot)'; return; } catch (e) {}
+  }
+  diag.time = offOk ? 'ok (alt)' : 'fehler – PC-Uhr';
+}
+const pk = a => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[5], bv: +a[9] });
+const validK = k => [k.t, k.o, k.h, k.l, k.c, k.v].every(fin) && k.l > 0 && k.h >= k.l && k.v >= 0;
+async function loadSym(s, onlyFutures) {
+  diag.src[s] = diag.src[s] || {};
+  for (const tf in TFS) {
+    try {
+      const arr = (await j(`/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=${LIM[tf]}`)).map(pk).filter(validK);
+      if (arr.length) { S[s].c[tf] = arr; diag.src[s][tf] = 'Futures'; diag.rest = 'ok'; }
+    } catch (e) {
+      diag.restErr = e.message; if (diag.rest !== 'ok') diag.rest = 'fehler';
+      const alt = SPOT_ALT[s];
+      if (!onlyFutures && alt && !S[s].c[tf].length) {
+        try { S[s].c[tf] = (await j(`${SPOT_REST}/api/v3/klines?symbol=${alt}&interval=${tf}&limit=${Math.min(1000, LIM[tf])}`)).map(pk).filter(validK); diag.src[s][tf] = 'Spot-Ersatz'; }
+        catch (x) { diag.src[s][tf] = 'baut live auf'; }
+      } else if (!S[s].c[tf].length) diag.src[s][tf] = 'baut live auf';
+    }
+  }
+  const c = S[s].c['1m'];
+  if (c.length && !S[s].price) S[s].price = c[c.length - 1].c;
+  post('hist', { sym: s, c: c.map(k => ({ t: k.t, o: k.o, h: k.h, l: k.l, c: k.c })) });
+}
+async function loadAll() { for (const s of SYMS) if (S[s].ok) await loadSym(s); }
+function merge(arr, k) {
+  const n = arr.length;
+  if (!n || k.t > arr[n - 1].t) { arr.push(k); if (arr.length > 1700) arr.shift(); }
+  else if (k.t === arr[n - 1].t) arr[n - 1] = k;
+}
+
+/* ---------- WebSocket ---------- */
+function open(kind) {
+  const list = [];
+  for (const s of SYMS) {
+    if (!S[s].ok) continue;
+    const l = s.toLowerCase();
+    if (kind === 'm') list.push(l + '@aggTrade', l + '@kline_1m', l + '@kline_5m', l + '@kline_15m', l + '@markPrice@1s', l + '@forceOrder');
+    else list.push(l + '@depth20@500ms');
+  }
+  if (!list.length) return;
+  let ws; diag.tries[kind]++;
+  try { ws = new WebSocket((kind === 'm' ? WSM : WSP) + list.join('/')); } catch (e) { schedule(kind); return; }
+  conn[kind] = ws; conn[kind === 'm' ? 'openM' : 'openP'] = Date.now();
+  ws.onopen = () => { conn.retry[kind] = 0; };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { diag.bad++; return; }
+    if (!m || !m.data) return;
+    conn[kind === 'm' ? 'lastM' : 'lastP'] = Date.now();
+    if (kind === 'm') { if (diag.wsM !== 'ok') { diag.wsM = 'ok'; for (const s of SYMS) S[s].since = Date.now(); } diag.tries.m = 0; if (conn.f) stopFallback(); }
+    else { diag.wsP = 'ok'; diag.tries.p = 0; }
+    handle(m.stream, m.data, 'Futures');
+  };
+  ws.onerror = () => { try { ws.close(); } catch (x) {} };
+  ws.onclose = () => { if (conn[kind] === ws) { conn[kind] = null; schedule(kind); } };
+}
+function schedule(kind) {
+  if (kind === 'm') { diag.wsM = 'getrennt'; if (diag.tries.m >= 2) openFallback(); } else diag.wsP = 'getrennt';
+  const d = Math.min(15000, 1000 * 2 ** conn.retry[kind]++);
+  setTimeout(async () => { if (kind === 'm') { await syncTime(); await loadAll(); } open(kind); }, d);
+}
+function openFallback() {
+  if (conn.f) return;
+  const list = [];
+  for (const s in SPOT_ALT) { const l = SPOT_ALT[s].toLowerCase(); list.push(l + '@aggTrade', l + '@kline_1m', l + '@kline_5m', l + '@kline_15m', l + '@depth20@1000ms'); }
+  let ws; try { ws = new WebSocket(WSF + list.join('/')); } catch (e) { return; }
+  conn.f = ws; diag.wsF = 'verbinde';
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (x) { diag.bad++; return; }
+    if (!m || !m.data) return;
+    diag.wsF = 'aktiv'; conn.lastF = Date.now();
+    const d = m.data, st = m.stream;
+    if (st.includes('@depth')) { const sp = st.split('@')[0].toUpperCase(), sym = FROM_SPOT[sp] || sp; if (S[sym] && S[sym].live !== 'Futures') { book(S[sym], { b: d.bids, a: d.asks }); rate[sym].b++; } return; }
+    handle(st, d, 'Spot-Ersatz');
+  };
+  ws.onclose = () => { if (conn.f === ws) { conn.f = null; diag.wsF = 'aus'; if (diag.wsM !== 'ok') setTimeout(openFallback, 5000); } };
+  ws.onerror = () => { try { ws.close(); } catch (x) {} };
+}
+function stopFallback() { const f = conn.f; conn.f = null; diag.wsF = 'aus'; try { f.close(); } catch (x) {} }
+function wsLive() { return conn.m && conn.m.readyState === 1 && Date.now() - conn.lastM < CFG.staleWs; }
+function status() {
+  const t = Date.now();
+  const m = conn.m && conn.m.readyState === 1 && t - conn.lastM < 6000;
+  const p = conn.p && conn.p.readyState === 1 && t - conn.lastP < 8000;
+  const f = conn.f && t - conn.lastF < 8000;
+  return m && p ? 'live' : m ? 'teilweise' : f ? 'ersatz' : p ? 'teilweise' : started ? 'getrennt' : 'lade';
+}
+
+function handle(st, d, src) {
+  let sym = d.s || (d.o && d.o.s); sym = FROM_SPOT[sym] || sym; const X = S[sym]; if (!X) return;
+  // Futures hat Vorrang: Spot-Daten nur nutzen, solange Futures nicht liefert
+  if (src !== 'Futures' && X.live === 'Futures' && Date.now() - conn.lastM < 6000) return;
+  if (X.live !== src) { X.live = src; X.lastA = 0; X.since = Date.now(); }
+  const t = st.split('@')[1] || '';
+  if (t === 'aggTrade') {
+    const p = +d.p, q = +d.q, T = +d.T, a = +d.a;
+    if (!fin(p) || p <= 0 || !fin(q) || q < 0 || !fin(T) || Math.abs(T - now()) > 300000) { diag.bad++; return; }
+    if (fin(a) && a <= X.lastA) { diag.dup++; return; }                  // doppelte Events verwerfen
+    if (X.price && Math.abs(p / X.price - 1) > 0.05) { diag.bad++; return; } // offensichtlicher Ausreisser
+    if (fin(a)) X.lastA = a;
+    if (fin(+d.E)) X.lag = X.lag * 0.9 + Math.max(0, now() - d.E) * 0.1;
+    X.price = p; X.last = T;
+    const sec = Math.floor(T / 1000) * 1000, lb = X.tr[X.tr.length - 1];   // Orderflow in 1-s-Blöcken: Speicher begrenzt
+    if (lb && lb.t === sec) lb.d += d.m ? -q : q; else X.tr.push({ t: sec, d: d.m ? -q : q });
+    rate[sym].t++; manage(sym, p, now());
+  } else if (t.startsWith('kline')) {
+    const k = d.k, c = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, bv: +k.V };
+    if (!validK(c)) { diag.bad++; return; }
+    if (X.c[k.i]) merge(X.c[k.i], c);
+    rate[sym].k++;
+    if (k.i === '1m') post('k', { sym, k: { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c } });
+  } else if (t === 'markPrice') {
+    if (fin(+d.r)) X.fund = +d.r; rate[sym].x++;
+  } else if (t === 'forceOrder') {
+    const o = d.o, n = +o.q * +o.ap; if (fin(n)) X.liq.push({ t: +o.T, side: o.S, n }); rate[sym].x += 5;
+  } else if (t.startsWith('depth')) {
+    book(X, d); rate[sym].b++;
+  }
+}
+function book(X, d) {
+  if (!d.b || !d.a || !d.b.length || !d.a.length) return;
+  const bid = +d.b[0][0], ask = +d.a[0][0];
+  if (!fin(bid) || !fin(ask) || bid <= 0 || ask < bid) { diag.bad++; return; }
+  const mid = (bid + ask) / 2, band = mid * 0.0015;
+  let B = 0, A = 0;
+  for (const [p, q] of d.b) { const dist = mid - p; if (dist <= band) B += q * (1 - dist / band * 0.5); }
+  for (const [p, q] of d.a) { const dist = p - mid; if (dist <= band) A += q * (1 - dist / band * 0.5); }
+  const imb = B + A ? (B - A) / (B + A) : 0;
+  X.imb = X.imb * 0.7 + imb * 0.3; X.bookT = Date.now();
+}
+
+/* ---------- Indikatoren (geprüft gegen Referenz, siehe Bericht) ---------- */
+function ema(a, n) { const k = 2 / (n + 1), o = new Array(a.length); let e = a[0]; for (let i = 0; i < a.length; i++) { e = i ? a[i] * k + e * (1 - k) : a[0]; o[i] = e; } return o; }
+function rsi(a, n) {           // Wilder, Start mit SMA
+  const o = new Array(a.length).fill(50); let g = 0, l = 0;
+  for (let i = 1; i < a.length; i++) {
+    const ch = a[i] - a[i - 1], up = Math.max(ch, 0), dn = Math.max(-ch, 0);
+    if (i <= n) { g += up / n; l += dn / n; } else { g = (g * (n - 1) + up) / n; l = (l * (n - 1) + dn) / n; }
+    if (i >= n) o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  }
+  return o;
+}
+function atr(c, n) {           // Wilder, Start mit SMA der ersten n True Ranges
+  const o = new Array(c.length).fill(NaN); let s = 0, a = 0;
+  for (let i = 1; i < c.length; i++) {
+    const tr = Math.max(c[i].h - c[i].l, Math.abs(c[i].h - c[i - 1].c), Math.abs(c[i].l - c[i - 1].c));
+    if (i <= n) { s += tr; if (i === n) { a = s / n; o[i] = a; } }
+    else { a = (a * (n - 1) + tr) / n; o[i] = a; }
+  }
+  return o;
+}
+function adx(c, n) {           // Wilder (J. Welles Wilder, 1978)
+  let tr = 0, pd = 0, md = 0, ad = 0, dxs = 0, o = { adx: NaN, pdi: NaN, mdi: NaN };
+  for (let i = 1; i < c.length; i++) {
+    const up = c[i].h - c[i - 1].h, dn = c[i - 1].l - c[i].l;
+    const p = up > dn && up > 0 ? up : 0, m = dn > up && dn > 0 ? dn : 0;
+    const t = Math.max(c[i].h - c[i].l, Math.abs(c[i].h - c[i - 1].c), Math.abs(c[i].l - c[i - 1].c));
+    if (i <= n) { tr += t; pd += p; md += m; } else { tr = tr - tr / n + t; pd = pd - pd / n + p; md = md - md / n + m; }
+    if (i < n) continue;
+    const pdi = tr ? 100 * pd / tr : 0, mdi = tr ? 100 * md / tr : 0;
+    const dx = pdi + mdi ? 100 * Math.abs(pdi - mdi) / (pdi + mdi) : 0;
+    if (i < 2 * n - 1) { dxs += dx; continue; }
+    if (i === 2 * n - 1) { dxs += dx; ad = dxs / n; } else ad = (ad * (n - 1) + dx) / n;
+    o = { adx: ad, pdi, mdi };
+  }
+  return o;
+}
+function boll(cl, n, k) {      // SMA ± k·Standardabweichung (Population)
+  const up = [], lo = [], w = [];
+  for (let i = 0; i < cl.length; i++) {
+    if (i < n - 1) { up.push(null); lo.push(null); w.push(null); continue; }
+    let s = 0; for (let x = i - n + 1; x <= i; x++) s += cl[x]; const m = s / n;
+    let v = 0; for (let x = i - n + 1; x <= i; x++) v += (cl[x] - m) ** 2;
+    const sd = Math.sqrt(v / n); up.push(m + k * sd); lo.push(m - k * sd); w.push(2 * k * sd / m);
+  }
+  return { up, lo, w };
+}
+function vwapBand(c1, T) {     // Session-VWAP ab 00:00 UTC (davor rollierend 240 min) + volumengewichtete Std.-Abw.
+  const day = Math.floor(T / 86400000) * 86400000;
+  let from = c1.length; while (from > 0 && c1[from - 1].t >= day) from--;
+  if (c1.length - from < 30) from = Math.max(0, c1.length - 240);
+  let pv = 0, v = 0, p2 = 0;
+  for (let x = from; x < c1.length; x++) { const tp = (c1[x].h + c1[x].l + c1[x].c) / 3; pv += tp * c1[x].v; p2 += tp * tp * c1[x].v; v += c1[x].v; }
+  if (!v) { const c = c1[c1.length - 1].c; return { vw: c, sd: 0 }; }
+  const vw = pv / v; return { vw, sd: Math.sqrt(Math.max(0, p2 / v - vw * vw)) };
+}
+const vwap = (c1, T) => vwapBand(c1, T).vw;
+const closed = (arr, ms, T) => { let n = arr.length; while (n && arr[n - 1].t + ms > T) n--; return n === arr.length ? arr : arr.slice(0, n); };
+function continuous(arr, ms, n) { for (let i = Math.max(1, arr.length - n); i < arr.length; i++) if (arr[i].t - arr[i - 1].t !== ms) return false; return true; }
+
+/* ---------- Daten-Gate: keine Signale ohne frische, lückenlose Futures-Daten ---------- */
+function gate(X, T) {
+  const g = [], n = Date.now();
+  if (!X.tradable) g.push('Symbol nicht handelbar (' + (X.status || '?') + ')');
+  if (X.live !== 'Futures') g.push(X.live ? 'nur Ersatzdaten' : 'keine Live-Daten');
+  if (!wsLive()) g.push('Live-Stream unterbrochen');
+  if (!X.last || T - X.last > CFG.staleTrade) g.push('keine Trades seit ' + (X.last ? Math.round((T - X.last) / 1000) + ' s' : 'Start'));
+  if (n - X.bookT > CFG.staleBook) g.push('Orderbuch veraltet');
+  if (X.lag > CFG.maxLag) g.push('Verzögerung ' + Math.round(X.lag) + ' ms');
+  if (!offOk) g.push('Serverzeit unbekannt');
+  if (n - X.since < CFG.warmup) g.push('Aufwärmphase nach (Re-)Connect');
+  for (const tf in TFS) {
+    const a = X.c[tf], ms = TFS[tf];
+    if (a.length < 60) { g.push('zu wenig Kerzen ' + tf); continue; }
+    if (!continuous(a, ms, 150) || a[a.length - 1].t < Math.floor(T / ms) * ms - ms) {
+      g.push('Datenlücke ' + tf); diag.gaps++;
+      if (n > X.reloadAt) { X.reloadAt = n + 60000; diag.reloads++; loadSym(X.sym, true); }
+    }
+  }
+  return g;
+}
+
+/* ---------- Analyse ---------- */
+function analyse(X, T) {
+  const P = X.price;
+  const m1 = closed(X.c['1m'], 60000, T), m5 = closed(X.c['5m'], 300000, T), m15 = closed(X.c['15m'], 900000, T);
+  if (m1.length < 100 || m5.length < 140 || m15.length < 60 || !P) return null;
+  const a1 = m1.slice(-300), c1 = a1.map(x => x.c), L1 = c1.length - 1;
+  const c5 = m5.map(x => x.c), L5 = c5.length - 1, c15 = m15.map(x => x.c), L15 = c15.length - 1;
+  const e9a = ema(c1, 9), e21a = ema(c1, 21), r1 = rsi(c1, 7);
+  const e9b = ema(c5, 9), e21b = ema(c5, 21), at5 = atr(m5, 14), A5 = at5[L5], D5 = adx(m5, 14), e20b = ema(c5, 20);
+  const e50 = ema(c15, 50), slope15 = e50[L15] - e50[L15 - 3];
+  const bb = boll(c5, 20, 2);
+  const hist = bb.w.slice(L5 - 121, L5 - 1).filter(x => x != null);
+  const sq = hist.length ? hist.filter(x => x < bb.w[L5 - 1]).length / hist.length : 1;
+  let kc = false;   // TTM-Squeeze: Bollinger (20,2) innerhalb Keltner (EMA20 ± 1.5·ATR) in den 6 Kerzen vor dem Ausbruch
+  for (let i = L5 - 6; i < L5; i++) if (bb.up[i] < e20b[i] + 1.5 * at5[i] && bb.lo[i] > e20b[i] - 1.5 * at5[i]) kc = true;
+  const VB = vwapBand(closed(X.c['1m'], 60000, T), T), vw = VB.vw, vsd = VB.sd;
+  let f60 = 0, f300 = 0;
+  for (let i = X.tr.length - 1; i >= 0; i--) { const x = X.tr[i]; if (x.t < T - 300000) break; f300 += x.d; if (x.t >= T - 60000) f60 += x.d; }
+  const vAvg = a1.slice(-30).reduce((s, x) => s + x.v, 0) / 30 || 1;
+  const k5 = m5[L5], v20 = m5.slice(L5 - 20, L5).reduce((s, x) => s + x.v, 0) / 20 || 1;
+  let lL = 0, lS = 0;
+  for (const q of X.liq) if (q.t > T - 300000) { if (q.side === 'SELL') lL += q.n; else lS += q.n; }
+  return { P, vsd, kc, a1, c1, L1, c5, L5, c15, L15, e9a, e21a, r1, e9b, e21b, A5, D5, e50, slope15, bb, sq, vw,
+    n60: f60 / vAvg, n300: f300 / (5 * vAvg), rv: k5.v / v20, vd5: k5.v ? (2 * k5.bv - k5.v) / k5.v : 0, lL, lS, fund: X.fund, imb: X.imb };
+}
+function score(A, dir) {
+  const why = []; let sc = 0;
+  const { P, c1, L1, e9a, e21a, r1, e9b, e21b, L5, c5, A5, D5, e50, L15, slope15, bb, sq, vw } = A;
+  const tr15 = dir * (P - e50[L15]) > 0 && dir * slope15 > 0;
+  const tr5 = dir * (e9b[L5] - e21b[L5]) > 0;
+  const tr1 = dir * (e9a[L1] - e21a[L1]) > 0;
+  if (tr15) { sc += 10; why.push('15m-Trend ' + (dir > 0 ? '↑' : '↓')); }
+  if (tr5) { sc += 8; why.push('5m EMA 9/21'); }
+  if (tr1) sc += 7;
+  const ext = A.vsd ? dir * (P - vw) / A.vsd : 0, vwOk = dir * (P - vw) > 0;   // Abstand in VWAP-Standardabweichungen
+  if (vwOk) { sc += ext < 2.5 ? 10 : 4; why.push(dir > 0 ? 'über VWAP' : 'unter VWAP'); }
+  const R = dir > 0 ? r1 : r1.map(x => 100 - x);
+  const pull = Math.min(...R.slice(L1 - 6, L1)) < 42;
+  const reclaim = dir * (c1[L1] - e9a[L1]) > 0 && R[L1] > 50 && R[L1] > R[L1 - 1] && dir * (P - e9a[L1]) > 0;
+  if (pull && reclaim) { sc += 15; why.push('Pullback + Reclaim'); } else if (reclaim) sc += 6;
+  const f1 = dir * A.n60, f5 = dir * A.n300, vd = dir * A.vd5;
+  sc += 7 * clamp(f1 / 0.6, 0, 1) + 7 * clamp(f5 / 0.5, 0, 1) + 6 * clamp(vd / 0.3, 0, 1);
+  if (f1 > 0.15) why.push('CVD ' + (dir > 0 ? 'Käufer' : 'Verkäufer'));
+  if (vd > 0.1) why.push('Volume Delta 5m');
+  const ib = dir * A.imb; sc += 10 * clamp(ib / 0.4, 0, 1);
+  if (ib > 0.12) why.push('Orderbuch ' + Math.round(50 + 50 * Math.abs(A.imb)) + '%');
+  sc += 10 * clamp(A.rv - 1, 0, 1);
+  if (A.rv >= 1.3) why.push('Volumen ' + A.rv.toFixed(1) + '×');
+  if (fin(D5.adx)) sc += 5 * clamp((D5.adx - 15) / 15, 0, 1);
+  const liqFor = dir > 0 ? A.lS : A.lL, liqAg = dir > 0 ? A.lL : A.lS;
+  if (liqFor > 0 && liqFor > liqAg * 1.5) { sc += 3; why.push('Liquidationen'); }
+  if (dir * A.fund < 0.0005) sc += 2;
+  sc = Math.round(Math.min(100, sc));
+  const diOk = dir > 0 ? D5.pdi > D5.mdi : D5.mdi > D5.pdi;
+  let setup = null;
+  if (tr15 && tr5 && vwOk && ext < 2.5 && pull && reclaim && f1 > 0 && D5.adx >= 18 && diOk) setup = 'Trend-Pullback';
+  const brk = dir > 0 ? c5[L5] > bb.up[L5] : c5[L5] < bb.lo[L5];   // abgeschlossene 5m-Kerze ausserhalb Band
+  const holds = dir > 0 ? P > bb.up[L5] - 0.2 * A5 : P < bb.lo[L5] + 0.2 * A5; // Kurs hält den Ausbruch
+  if (!setup && A.kc && brk && holds && A.rv >= 1.8 && f1 > 0.3 && vd > 0 && (dir * (P - e50[L15]) > 0 || dir * slope15 > 0)) setup = 'Squeeze-Ausbruch';
+  return { sc, why, setup };
+}
+function evaluate(sym) {
+  const X = S[sym], T = now();
+  const A = analyse(X, T);
+  if (!A) { X.ready = false; X.gate = ['sammelt Daten']; return; }
+  X.ready = true; evals++;
+  X.ind = { vw: A.vw, e50: A.e50[A.L15], atr: A.A5, adx: A.D5.adx, rsi: A.r1[A.L1], n60: A.n60, n300: A.n300, vd5: A.vd5, imb: A.imb, rv: A.rv, sq: A.sq, fund: A.fund, lL: A.lL, lS: A.lS };
+  const res = { 1: score(A, 1), '-1': score(A, -1) };
+  X.sc = { l: res[1].sc, s: res[-1].sc, wl: res[1].why, ws: res[-1].why };
+  X.gate = gate(X, T);
+  const busy = trades.some(t => t.sym === sym && (t.st === 'aktiv' || t.st === 'warte'));
+  for (const dir of [1, -1]) {
+    const r = res[dir];
+    const ok = !X.gate.length && r.setup && r.sc >= CFG.threshold && r.sc >= res[-dir].sc + CFG.dominance;
+    X.arm[dir] = ok ? X.arm[dir] + 1 : 0;
+    if (ok && X.arm[dir] >= CFG.confirm && !busy && T >= X.cool) { fire(sym, dir, r, A); break; }
+  }
+}
+
+/* ---------- Trades ---------- */
+function fire(sym, dir, r, A) {
+  const X = S[sym], P = X.price, tk = X.tick, T = now(), A5 = A.A5;
+  const last8 = A.a1.slice(-8);
+  const sw = dir > 0 ? Math.min(...last8.map(x => x.l)) : Math.max(...last8.map(x => x.h));
+  let d = clamp(dir * (P - sw) + 0.15 * A5, 0.6 * A5, 1.6 * A5);
+  const dMin = P * COST / CFG.maxCostR;               // sonst fressen Kosten den Trade
+  if (d < dMin) { if (1.6 * A5 >= dMin) d = dMin; else { X.sc.skip = 'Volatilität zu klein für Gebühren'; return; } }
+  const dec = Math.max(0, Math.round(-Math.log10(tk))), rd = v => +(Math.round(v / tk) * tk).toFixed(dec);
+  const t = { id: sym + '-' + Math.round(T) + '-' + (++seq), sym, dir, setup: r.setup, score: r.sc, why: r.why.slice(0, 6), t: T,
+    entry: rd(P), d, sl: rd(P - dir * d), sl0: rd(P - dir * d), tp: [1, 2, 3].map(k => rd(P + dir * k * d)),
+    hit: [0, 0, 0], st: 'warte', fillAt: T + CFG.fillDelay, fill: null, be: false, px: P, r: 0, rg: 0, cost: 0, res: '',
+    cfg: { fee: CFG.fee, slip: CFG.slip, fillDelay: CFG.fillDelay } };
+  trades.push(t); X.arm = { 1: 0, '-1': 0 };
+  post('signal', { tr: t });
+}
+function manage(sym, p, T) {
+  for (const t of trades) {
+    if (t.sym !== sym) continue;
+    if (t.st === 'warte') {
+      t.px = p;
+      if (T < t.fillAt) continue;
+      const fill = p * (1 + t.dir * CFG.slip);                         // Market-Order inkl. Slippage
+      if (t.dir * (fill - t.entry) / t.d > CFG.missR || t.dir * (fill - t.sl0) <= 0) { finish(t, null, T, 'Entry verpasst'); continue; }
+      t.fill = fill; t.st = 'aktiv';
+    }
+    if (t.st !== 'aktiv') continue;
+    t.px = p;
+    for (let i = 0; i < 3; i++) if (!t.hit[i] && t.dir * (p - t.tp[i]) >= 0) {
+      t.hit[i] = T;
+      if (i === 0) { t.sl = t.fill * (1 + t.dir * (2 * CFG.fee + CFG.slip)); t.be = true; } // Break-even inkl. Gebühren
+      if (i === 1) t.sl = t.tp[0];
+    }
+    if (t.hit[2]) finish(t, t.tp[2], T, 'TP3');
+    else if (t.dir * (p - t.sl) <= 0) finish(t, t.sl, T, t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL');
+    else if (T - t.t > CFG.maxHold) finish(t, p, T, 'Zeit (30 min)');
+  }
+}
+function finish(t, px, T, why) {
+  if (t.st === 'zu' || t.st === 'verpasst') return;                   // nie doppelt schliessen
+  t.ct = T; t.res = why;
+  if (px == null) { t.st = 'verpasst'; t.r = 0; t.rg = 0; t.cost = 0; S[t.sym].cool = T + CFG.cooldown; return; }
+  t.st = 'zu'; t.exit = px;
+  const mkt = why !== 'TP3';                                          // Stop/Zeit = Market-Order mit Slippage
+  let g = 0, cost = 0;
+  for (let i = 0; i < 3; i++) {
+    const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? CFG.slip : 0));
+    g += t.dir * (ex - t.fill) / 3;
+    cost += CFG.fee * (t.fill + ex) / 3;
+  }
+  t.rg = Math.round(g / t.d * 100) / 100;                             // brutto (inkl. Slippage)
+  t.cost = Math.round(cost / t.d * 100) / 100;                        // Gebühren in R
+  t.r = Math.round((g - cost) / t.d * 100) / 100;                     // netto
+  S[t.sym].cool = T + CFG.cooldown;
+}
+
+/* ---------- Takt ---------- */
+function tick() {
+  const T = now(), mid = new Date(); mid.setHours(0, 0, 0, 0);
+  trades = trades.filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= mid.getTime());
+  for (const s of SYMS) {
+    const X = S[s]; if (!X.ok) continue;
+    while (X.tr.length && X.tr[0].t < T - 360000) X.tr.shift();   // max. 360 Blöcke
+    while (X.liq.length && X.liq[0].t < T - 1800000) X.liq.shift();
+    try { evaluate(s); } catch (e) { X.gate = ['Analysefehler: ' + e.message]; }
+    if (X.price) manage(s, X.price, T);
+    Object.assign(snap[s], rate[s]); rate[s] = { t: 0, b: 0, k: 0, x: 0 };
+  }
+  const n = Date.now();
+  if (conn.m && n - Math.max(conn.lastM, conn.openM) > 12000) { try { conn.m.close(); } catch (x) {} }
+  if (conn.p && n - Math.max(conn.lastP, conn.openP) > 15000) { try { conn.p.close(); } catch (x) {} }
+}
+function sendState() {
+  const sc = {};
+  for (const s of SYMS) {
+    const X = S[s];
+    sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
+      age: X.last ? now() - X.last : null, lag: Math.round(X.lag), live: X.live || '–', src: diag.src[s] || {},
+      n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length };
+  }
+  post('state', { T: now(), lat, st: status(), evals, diag: { rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
+}
+async function refreshInfo() {
+  try {
+    const ei = await j('/fapi/v1/exchangeInfo');
+    for (const s of SYMS) {
+      const x = ei.symbols.find(y => y.symbol === s);
+      if (!x) { S[s].ok = false; continue; }
+      S[s].status = x.status || ''; S[s].tradable = !x.status || x.status === 'TRADING';
+      const f = x.filters.find(f => f.filterType === 'PRICE_FILTER'); if (f) S[s].tick = +f.tickSize;
+    }
+  } catch (e) { diag.rest = 'fehler'; diag.restErr = e.message; }
+}
+let booting = false;
+async function boot() {
+  booting = true;
+  await syncTime();
+  await refreshInfo();
+  post('meta', { tick: Object.fromEntries(SYMS.map(s => [s, S[s].tick])), ok: Object.fromEntries(SYMS.map(s => [s, S[s].ok])), cfg: CFG });
+  await loadAll();
+  started = true;
+  open('m'); open('p');
+  setInterval(tick, 1000);
+  setInterval(sendState, 500);
+  setInterval(syncTime, 600000);
+  setInterval(refreshInfo, 600000);   // Handelsstatus (z. B. Gold/Silber-Sessions) regelmässig prüfen
+}
+onmessage = e => {
+  const m = e.data || {};
+  if (m.type === 'start' && !booting) {
+    trades = (Array.isArray(m.trades) ? m.trades : []).filter(t => t && t.id && SYMS.includes(t.sym));
+    for (const t of trades) { if (t.st === 'aktiv' && t.fill == null) t.fill = t.entry; if (t.st === 'warte' && !t.fillAt) t.fillAt = t.t + CFG.fillDelay; }
+    boot();
+  }
+};
+</script>
+<script>{
+const SYMS = ['BTCUSDT', 'ETHUSDT', 'XAUUSDT', 'XAGUSDT'];
+const NAME = { BTCUSDT: 'Bitcoin', ETHUSDT: 'Ethereum', XAUUSDT: 'Gold', XAGUSDT: 'Silber' };
+const SH = { BTCUSDT: 'BTC', ETHUSDT: 'ETH', XAUUSDT: 'XAU', XAGUSDT: 'XAG' };
+const prec = { BTCUSDT: 1, ETHUSDT: 2, XAUUSDT: 2, XAGUSDT: 3 };
+const ok = { BTCUSDT: true, ETHUSDT: true, XAUUSDT: true, XAGUSDT: true };
+const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fp = (s, v) => v == null || isNaN(v) ? '–' : (+v).toLocaleString('de-CH', { minimumFractionDigits: prec[s], maximumFractionDigits: prec[s] });
+const hm = (ms, sec) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', second: sec ? '2-digit' : undefined });
+const mmss = ms => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000); return m + ':' + String(s).padStart(2, '0'); };
+const lt = ms => Math.floor(ms / 1000) - new Date(ms).getTimezoneOffset() * 60;   // Chart in Lokalzeit
+const ENTRY_WIN = 60000;
+
+let state = null, offset = 0, trades = [];
+
+/* ---------- Kontostand & Sound ---------- */
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+$('bal').value = store.get('scalp-bal', 1000);
+$('bal').addEventListener('input', () => store.set('scalp-bal', +$('bal').value || 0));
+let AC = null, sndOn = store.get('scalp-snd', true);
+function unlock() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; } }
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  setTimeout(sndLabel, 50);
+}
+function sndLabel() {
+  const b = $('snd'), live = AC && AC.state === 'running';
+  b.textContent = !live ? 'Sound aktivieren' : sndOn ? 'Sound an' : 'Sound aus';
+  b.classList.toggle('off', !live || !sndOn);
+}
+$('snd').addEventListener('click', () => { const was = AC && AC.state === 'running'; unlock(); if (was) { sndOn = !sndOn; store.set('scalp-snd', sndOn); } sndLabel(); });
+addEventListener('pointerdown', unlock);
+addEventListener('keydown', unlock);
+function beep(dir) {
+  if (!AC || !sndOn || AC.state !== 'running') return;
+  const t = AC.currentTime, f = dir > 0 ? [620, 830, 1040] : [1040, 830, 620];
+  f.forEach((hz, i) => {
+    const o = AC.createOscillator(), g = AC.createGain(), s = t + i * 0.17;
+    o.type = 'triangle'; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.3, s + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
+    o.connect(g).connect(AC.destination); o.start(s); o.stop(s + 0.18);
+  });
+}
+
+/* ---------- Charts ---------- */
+$('charts').innerHTML = SYMS.map(s => `<div class="cbox"><div class="chd"><b>${NAME[s]}</b><span class="px" id="px-${s}">–</span><span class="age" id="age-${s}"></span><span class="sc" id="sc-${s}"></span></div><div class="chart" id="ch-${s}"></div><div class="na" id="na-${s}">${NAME[s]} (${s}) ist auf Binance Futures gerade nicht verfügbar.</div></div>`).join('');
+const charts = {};
+const LW = window.LightweightCharts;
+for (const s of SYMS) {
+  if (!LW) break;
+  const ch = LW.createChart($('ch-' + s), {
+    autoSize: true,
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#7f8c86', fontFamily: 'Inter, system-ui, sans-serif', fontSize: 11 },
+    grid: { vertLines: { color: 'rgba(255,255,255,.035)' }, horzLines: { color: 'rgba(255,255,255,.035)' } },
+    rightPriceScale: { borderColor: 'rgba(255,255,255,.08)' },
+    timeScale: { borderColor: 'rgba(255,255,255,.08)', timeVisible: true, secondsVisible: false, rightOffset: 6 },
+    crosshair: { mode: 0 }
+  });
+  const se = ch.addCandlestickSeries({ upColor: '#22c55e', downColor: '#f04646', wickUpColor: '#22c55e', wickDownColor: '#f04646', borderVisible: false });
+  charts[s] = { ch, se, lines: [], lkey: '', mkey: '', lastT: 0, init: false };
+}
+if (!LW) $('charts').insertAdjacentHTML('afterbegin', '<div class="empty" style="grid-column:1/-1">Chart-Bibliothek konnte nicht geladen werden – Internetverbindung prüfen.</div>');
+
+function setHist(s, c) {
+  const C = charts[s]; if (!C || !c.length) return;
+  C.se.setData(c.map(k => ({ time: lt(k.t), open: k.o, high: k.h, low: k.l, close: k.c })));
+  C.lastT = c[c.length - 1].t;
+  if (!C.init) { C.ch.timeScale().setVisibleLogicalRange({ from: c.length - 150, to: c.length + 6 }); C.init = true; }
+  C.mkey = '';
+}
+function upd(s, k) {
+  const C = charts[s]; if (!C || k.t < C.lastT) return;
+  try { C.se.update({ time: lt(k.t), open: k.o, high: k.h, low: k.l, close: k.c }); C.lastT = k.t; } catch (e) {}
+}
+function chartTrades() {
+  for (const s of SYMS) {
+    const C = charts[s]; if (!C) continue;
+    const mine = trades.filter(t => t.sym === s);
+    const mkey = mine.map(t => t.id + t.st + t.res).join('|') + C.lastT;
+    if (mkey !== C.mkey) {
+      C.mkey = mkey;
+      const mk = [];
+      for (const t of mine) {
+        const L = t.dir > 0;
+        const miss = t.st === 'verpasst';
+        mk.push({ time: lt(Math.floor(t.t / 60000) * 60000), position: L ? 'belowBar' : 'aboveBar', color: miss ? '#7f8c86' : L ? '#22c55e' : '#f04646', shape: L ? 'arrowUp' : 'arrowDown', text: (L ? 'LONG ' : 'SHORT ') + hm(t.t) + (miss ? ' verpasst' : '') });
+        if (t.st === 'zu' && t.ct) mk.push({ time: lt(Math.floor(t.ct / 60000) * 60000), position: L ? 'aboveBar' : 'belowBar', color: t.r > 0 ? '#22c55e' : t.r < 0 ? '#f04646' : '#c9d1cc', shape: 'circle', text: t.res + ' ' + (t.r > 0 ? '+' : '') + t.r + 'R' });
+      }
+      mk.sort((a, b) => a.time - b.time);
+      try { C.se.setMarkers(mk); } catch (e) {}
+    }
+    const act = mine.find(t => t.st === 'aktiv' || t.st === 'warte');
+    const lkey = act ? act.id + act.sl : '';
+    if (lkey !== C.lkey) {
+      C.lkey = lkey; C.lines.forEach(l => C.se.removePriceLine(l)); C.lines = [];
+      if (act) {
+        const pl = (price, color, title, style) => C.lines.push(C.se.createPriceLine({ price, color, title, lineWidth: 1, lineStyle: style, axisLabelVisible: true }));
+        pl(act.entry, '#e9efeb', 'Entry', 0);
+        pl(act.sl, act.be ? '#f5c84c' : '#f04646', act.be ? 'Stop' : 'SL', 2);
+        act.tp.forEach((p, i) => pl(p, '#22c55e', 'TP' + (i + 1), 1));
+      }
+    }
+  }
+}
+
+/* ---------- Aktive Trades ---------- */
+function size(t) {
+  const bal = +$('bal').value || 0; if (!bal) return null;
+  const risk = bal * 0.01, qty = risk / t.d, notional = qty * t.entry;
+  const qd = qty >= 100 ? 1 : qty >= 1 ? 3 : 4;
+  return { risk, qty: qty.toLocaleString('de-CH', { maximumFractionDigits: qd }), notional, lev: Math.max(1, Math.ceil(notional / bal)) };
+}
+function card(t, T) {
+  const s = t.sym, L = t.dir > 0, age = T - t.t, isNew = age < ENTRY_WIN, ref = t.fill || t.entry;
+  const r = t.dir * (t.px - ref) / t.d;
+  const pos = clampN((r + 1) / 4 * 100, 0, 100);
+  const away = t.dir * (t.px - t.entry) / t.d;
+  const z = size(t), lossR = 1 + 2 * (t.cfg ? t.cfg.fee + t.cfg.slip : 0.0006) * t.entry / t.d;
+  const cta = isNew
+    ? `<span>Jetzt einsteigen · ${Math.ceil((ENTRY_WIN - age) / 1000)} s</span>${away > 0.3 ? `<span class="w">Kurs schon ${away.toFixed(1)}R weg – nicht nachjagen</span>` : ''}`
+    : `<span>Läuft seit ${mmss(age)}</span><span>max. 30:00</span>`;
+  return `<article class="card ${L ? 'L' : 'S'}${isNew ? ' new' : ''}">
+    <div class="ch"><div><b>${NAME[s]}</b><span class="s">${SH[s]}USDT · ${esc(t.setup)} · ${hm(t.t, true)}</span></div><span class="dir">${L ? 'LONG' : 'SHORT'}</span></div>
+    <div class="cta">${cta}</div>
+    <div class="lv">
+      <div class="row en"><span>Entry</span><b>${fp(s, t.entry)}</b></div>
+      <div class="row sl${t.be ? ' be' : ''}"><span>Stop-Loss${t.hit[1] ? '<i>auf TP1</i>' : t.be ? '<i>Break-even + Gebühren</i>' : ''}</span><b>${fp(s, t.sl)}</b></div>
+      ${t.tp.map((p, i) => `<div class="row tp${t.hit[i] ? ' hit' : ''}"><span>TP${i + 1}${t.hit[i] ? ' ✓' : ''}</span><b>${fp(s, p)}</b></div>`).join('')}
+    </div>
+    <div class="meter"><u style="left:${pos}%"></u></div>
+    <div class="mlab"><span>SL</span><span>Entry</span><span>TP1</span><span>TP2</span><span>TP3</span></div>
+    <div class="foot"><span>Kurs <b>${fp(s, t.px)}</b></span><span style="color:${r >= 0 ? 'var(--g)' : 'var(--r)'}"><b>${r >= 0 ? '+' : ''}${r.toFixed(2)} R</b> brutto</span><span title="Setup-Qualität nach Regeln – keine Gewinnwahrscheinlichkeit">Setup-Score <b>${t.score}</b>/100</span></div>
+    ${z ? `<div class="pos">Grösse <b>${z.qty} ${SH[s]}</b> · Wert <b>${Math.round(z.notional).toLocaleString('de-CH')} USDT</b> · Hebel mind. <b>${z.lev}×</b> · Risiko <b>${z.risk.toFixed(2)} USDT</b>, beim SL mit Gebühren ≈ <b>${(z.risk * lossR).toFixed(2)} USDT</b></div>` : ''}
+    <div class="why">${t.why.map(w => `<em>${esc(w)}</em>`).join('')}</div>
+  </article>`;
+}
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+function renderActive(T) {
+  const act = trades.filter(t => t.st === 'aktiv' || t.st === 'warte').sort((a, b) => b.t - a.t);
+  $('nAct').textContent = act.length;
+  $('active').innerHTML = act.length
+    ? `<div class="cards">${act.map(t => card(t, T)).join('')}</div>`
+    : `<div class="empty"><span class="dot"></span>Kein aktiver Trade. Die Engine scannt BTC, Ethereum, Gold und Silber jede Sekunde und meldet sich nur bei einem starken Setup mit frischen Daten.</div>`;
+}
+
+/* ---------- Trades heute + ehrliche Statistik ---------- */
+const sign = v => (v > 0 ? '+' : '') + v.toFixed(2);
+function stats(list) {
+  const done = list.filter(t => t.st === 'zu'), miss = list.filter(t => t.st === 'verpasst').length;
+  const w = done.filter(t => t.r > 0), l = done.filter(t => t.r <= 0);
+  const gw = w.reduce((a, t) => a + t.r, 0), gl = -l.reduce((a, t) => a + t.r, 0);
+  let eq = 0, pk = 0, dd = 0; for (const t of done.slice().sort((a, b) => a.ct - b.ct)) { eq += t.r; pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); }
+  return { n: done.length, miss, win: w.length, wr: done.length ? w.length / done.length : 0, sum: eq, exp: done.length ? eq / done.length : 0,
+    aw: w.length ? gw / w.length : 0, al: l.length ? -gl / l.length : 0, pf: gl ? gw / gl : w.length ? Infinity : 0, dd, fees: done.reduce((a, t) => a + (t.cost || 0), 0) };
+}
+function renderLog() {
+  const list = trades.slice().sort((a, b) => b.t - a.t);
+  $('nLog').textContent = list.length;
+  const st = stats(list);
+  $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
+  let html = '';
+  if (!list.length) html = '<div class="nolog">Heute noch keine Trades.</div>';
+  else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Netto</th></tr></thead><tbody>${list.map(t => {
+    const s = t.sym, L = t.dir > 0, open = t.st === 'aktiv' || t.st === 'warte';
+    const live = t.dir * (t.px - (t.fill || t.entry)) / t.d;
+    const res = t.st === 'zu' ? `<td class="${t.r > 0 ? 'pos' : t.r < 0 ? 'neg' : ''}" title="brutto ${sign(t.rg || 0)} R · Gebühren ${(t.cost || 0).toFixed(2)} R">${sign(t.r)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
+    return `<tr><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
+  }).join('')}</tbody></table>`;
+  $('log').innerHTML = html + renderStats();
+}
+/* Langzeit-Statistik aller Papier-Trades (lokal gespeichert) */
+let hist = store.get('scalp-history', []);
+function saveHistory() {
+  const ids = new Set(hist.map(t => t.id)); let ch = false;
+  for (const t of trades) if ((t.st === 'zu' || t.st === 'verpasst') && !ids.has(t.id)) { hist.push(t); ch = true; }
+  if (ch) { if (hist.length > 5000) hist = hist.slice(-5000); store.set('scalp-history', hist); }
+}
+function renderStats() {
+  if (!hist.length) return '<div class="stats"><p class="note">Langzeit-Statistik erscheint nach dem ersten abgeschlossenen Trade. Gezählt werden alle Signale inkl. verpasster Einstiege, Gebühren und Slippage.</p></div>';
+  const a = stats(hist), since = new Date(Math.min(...hist.map(t => t.t))).toLocaleDateString('de-CH');
+  const row = (lab, x) => `<tr><td>${lab}</td><td>${x.n}</td><td>${x.miss}</td><td>${x.n ? Math.round(x.wr * 100) + ' %' : '–'}</td><td>${x.n ? sign(x.exp) + ' R' : '–'}</td><td>${x.n ? (x.pf === Infinity ? '∞' : x.pf.toFixed(2)) : '–'}</td><td>${x.n ? sign(x.sum) + ' R' : '–'}</td></tr>`;
+  const grp = (f) => stats(hist.filter(f));
+  const rows = [row('Alle', a), ...SYMS.map(s => row(NAME[s], grp(t => t.sym === s))), row('Long', grp(t => t.dir > 0)), row('Short', grp(t => t.dir < 0)),
+    row('Trend-Pullback', grp(t => t.setup === 'Trend-Pullback')), row('Squeeze-Ausbruch', grp(t => t.setup === 'Squeeze-Ausbruch')),
+    row('Score 78–84', grp(t => t.score < 85)), row('Score 85–89', grp(t => t.score >= 85 && t.score < 90)), row('Score 90–100', grp(t => t.score >= 90))].join('');
+  const warn = a.n < 30 ? `<p class="warn">Erst ${a.n} abgeschlossene Trades – statistisch noch nicht aussagekräftig. Ab ca. 100 Trades lässt sich beurteilen, ob der Bot einen echten Vorteil hat. Ein Score von 90 bedeutet nicht 90 % Gewinnchance; ob höhere Scores besser abschneiden, zeigen erst die Zeilen „Score …“.</p>` : a.exp <= 0 ? `<p class="warn">Erwartungswert netto ≤ 0: Der Bot hat in den bisherigen ${a.n} Trades keinen Vorteil gezeigt. Nicht mit echtem Geld handeln.</p>` : '';
+  return `<div class="stats"><h3>Gesamtstatistik Papier-Trades seit ${since}</h3>
+    <div class="kpi"><span>Trades <b>${a.n}</b></span><span>Verpasst <b>${a.miss}</b></span><span>Trefferquote <b>${a.n ? Math.round(a.wr * 100) : 0} %</b></span><span>Erwartung/Trade <b>${sign(a.exp)} R</b></span><span>Profit-Faktor <b>${a.pf === Infinity ? '∞' : a.pf.toFixed(2)}</b></span><span>Ø Gewinn <b>${sign(a.aw)} R</b></span><span>Ø Verlust <b>${sign(a.al)} R</b></span><span>Max. Drawdown <b>${a.dd.toFixed(2)} R</b></span><span>Gebühren total <b>${a.fees.toFixed(2)} R</b></span></div>
+    ${warn}
+    <table class="st"><thead><tr><th>Gruppe</th><th>Trades</th><th>Verpasst</th><th>Treffer</th><th>Erwartung</th><th>PF</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="note">Alle Werte netto nach ${(state && state.cfg ? state.cfg.fee * 100 : 0.05).toFixed(2)} % Gebühr und ${(state && state.cfg ? state.cfg.slip * 100 : 0.01).toFixed(2)} % Slippage pro Seite. Annahme: Einstieg ${(state && state.cfg ? state.cfg.fillDelay / 1000 : 10)} s nach dem Signal; liegt der Kurs dann mehr als 0.3R schlechter, zählt das Signal als verpasst. 1R = geplantes Risiko (1 % Konto).</p></div>`;
+}
+
+/* ---------- Kopfzeile ---------- */
+function renderTop() {
+  if (!state) return;
+  const st = state.st, d = $('dot');
+  d.className = 'dot ' + st;
+  $('stx').textContent = st === 'live' ? `Live · ${state.lat} ms` : st === 'teilweise' ? 'Teilweise verbunden' : st === 'ersatz' ? 'Ersatzquelle aktiv' : st === 'getrennt' ? 'Getrennt – verbinde neu …' : 'Lade Marktdaten …';
+  if (state.err && st !== 'live') $('stx').title = state.err;
+  for (const s of SYMS) {
+    const x = state.sc[s]; if (!x) continue;
+    $('px-' + s).textContent = fp(s, x.p);
+    const ag = $('age-' + s), sec = x.age == null ? null : x.age / 1000;
+    ag.innerHTML = sec == null ? '<i></i>keine Daten' : `<i></i>${sec < 10 ? sec.toFixed(1) : Math.round(sec)} s`;
+    ag.className = 'age ' + (sec == null ? 'bad' : sec < 3 ? 'ok' : sec < 60 ? 'mid' : 'bad');
+    ag.title = 'Zeit seit dem letzten Trade auf Binance';
+    
+    const paused = x.gate && x.gate.length;
+    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span>`;
+    $('na-' + s).style.display = x.ok ? 'none' : 'flex';
+  }
+}
+/* ---------- Verbindungs-Prüfung ---------- */
+const bootT = Date.now(); let diagAuto = false;
+$('chk').addEventListener('click', () => { const d = $('diag'); d.hidden = !d.hidden; $('chk').setAttribute('aria-expanded', String(!d.hidden)); diagAuto = true; });
+function renderDiag() {
+  if (!state) return;
+  const g = state.diag || {}, cls = v => /^ok|aktiv|Futures/.test(v) ? 'ok' : /fehler|getrennt|keine|blockiert/.test(v) ? 'bad' : 'mid';
+  const P = (k, v, c) => `<p><span>${k}</span><span class="${c == null ? cls(v) : c}">${esc(v)}</span></p>`;
+  if (!diagAuto && Date.now() - bootT > 12000 && state.st !== 'live') { $('diag').hidden = false; diagAuto = true; }
+  if ($('diag').hidden) return;
+  const sys = `<div><b>Verbindung zu Binance</b>${P('Server-Zeit', g.time || '–')}${P('Kerzen-Historie (REST)', g.rest === 'ok' ? 'ok' : g.rest === 'fehler' ? 'fehler: ' + (g.restErr || '') : g.rest || '–')}${P('Live-Trades & Kerzen', g.wsM || '–')}${P('Orderbuch', g.wsP || '–')}${P('Ersatzquelle Spot', g.wsF || 'aus')}${P('Verworfene Events (ungültig / doppelt)', (g.bad || 0) + ' / ' + (g.dup || 0), '')}${P('Kerzen nachgeladen (Lücken)', String(g.reloads || 0), '')}</div>`;
+  const per = SYMS.map(s => { const x = state.sc[s] || {}, src = x.src || {}, sec = x.age == null ? null : x.age / 1000;
+    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
+  const hint = state.st === 'live' ? 'Alles verbunden. Daten kommen direkt von Binance Futures, Analyse jede Sekunde.'
+    : state.st === 'ersatz' ? 'Binance Futures antwortet nicht – BTC, ETH und Gold laufen über den Binance-Spot-Datenserver weiter. Der Bot wechselt automatisch zurück, sobald Futures wieder erreichbar ist.'
+    : 'Keine Live-Daten. Prüfe: Internet an? VPN/Firewall/Adblocker blockiert binance.com? Datei in Chrome geöffnet? Der Bot versucht automatisch weiter, neu zu verbinden.';
+  $('diag').innerHTML = `<div class="dg">${sys}${per}</div><p class="dhint">${hint}</p>`;
+}
+setInterval(() => { $('clk').textContent = new Date(Date.now() + offset).toLocaleTimeString('de-CH'); }, 200);
+
+/* ---------- Titel-Alarm ---------- */
+let titleT = 0;
+function alarm(t) {
+  beep(t.dir);
+  const txt = (t.dir > 0 ? '▲ LONG ' : '▼ SHORT ') + SH[t.sym];
+  titleT = Date.now() + 60000;
+  const blink = setInterval(() => {
+    if (Date.now() > titleT) { document.title = 'Scalp Bot'; clearInterval(blink); return; }
+    document.title = document.title.startsWith('▲') || document.title.startsWith('▼') ? 'Scalp Bot' : txt + ' – Scalp Bot';
+  }, 900);
+  brain.flash(t.sym, t.dir);
+}
+
+/* ---------- 3D-Hirn: echte Datenströme → Indikatoren ---------- */
+const brain = (() => {
+  const box = $('brain3d'), cv = $('brainGL'), ov = $('b3o'), foot = $('b3f');
+  const T3 = window.THREE;
+  if (!T3) { box.insertAdjacentHTML('beforeend', '<div class="b3err">3D-Grafik konnte nicht geladen werden (Internet / Browser prüfen). Die Engine läuft trotzdem.</div>'); return { flash() {} }; }
+  let R;
+  try { R = new T3.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  catch (e) { box.insertAdjacentHTML('beforeend', '<div class="b3err">WebGL ist in diesem Browser deaktiviert. Die Engine läuft trotzdem.</div>'); return { flash() {} }; }
+  R.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  R.outputEncoding = T3.sRGBEncoding; R.toneMapping = T3.NoToneMapping;
+  const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(32, 2, 0.1, 50);
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Simplex-Noise 3D (Gustavson) für die Hirnwindungen */
+  const SN = (() => {
+    const g = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
+    const p = new Uint8Array(512), r = []; let s = 1234;
+    for (let i = 0; i < 256; i++) r[i] = i;
+    for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1); const t = r[i]; r[i] = r[j]; r[j] = t; }
+    for (let i = 0; i < 512; i++) p[i] = r[i & 255];
+    const F = 1 / 3, G = 1 / 6;
+    const c = (x, y, z, gi) => { let t = 0.6 - x * x - y * y - z * z; if (t < 0) return 0; const q = g[gi % 12]; t *= t; return t * t * (q[0] * x + q[1] * y + q[2] * z); };
+    return (x, y, z) => {
+      const s = (x + y + z) * F, i = Math.floor(x + s), j = Math.floor(y + s), k = Math.floor(z + s), t = (i + j + k) * G;
+      const x0 = x - i + t, y0 = y - j + t, z0 = z - k + t; let i1, j1, k1, i2, j2, k2;
+      if (x0 >= y0) { if (y0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; } else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; } else { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; } }
+      else { if (y0 < z0) { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; } else if (x0 < z0) { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; } else { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; } }
+      const ii = i & 255, jj = j & 255, kk = k & 255;
+      return 32 * (c(x0, y0, z0, p[ii + p[jj + p[kk]]]) + c(x0 - i1 + G, y0 - j1 + G, z0 - k1 + G, p[ii + i1 + p[jj + j1 + p[kk + k1]]]) +
+        c(x0 - i2 + 2 * G, y0 - j2 + 2 * G, z0 - k2 + 2 * G, p[ii + i2 + p[jj + j2 + p[kk + k2]]]) + c(x0 - 1 + 3 * G, y0 - 1 + 3 * G, z0 - 1 + 3 * G, p[ii + 1 + p[jj + 1 + p[kk + 1]]]));
+    };
+  })();
+
+  /* Hirnform: zwei Hemisphären, flache Innenseite, Schläfenlappen, flache Unterseite */
+  function shape(x, y, z, side) {
+    let px = x * 0.6, py = y * 0.66, pz = z * 1.0;
+    if (x * side < 0) px *= 0.18;
+    if (py < -0.12) py = -0.12 + (py + 0.12) * 0.5;
+    const tb = Math.exp(-((y + 0.42) ** 2) / 0.06 - ((z - 0.12) ** 2) / 0.22) * Math.max(0, x * side);
+    px += side * 0.1 * tb; py -= 0.07 * tb;
+    if (pz > 0.25) { px *= 1 - 0.16 * (pz - 0.25); py *= 1 - 0.1 * (pz - 0.25); }
+    if (pz < -0.6) py *= 1 - 0.25 * (-0.6 - pz);
+    return new T3.Vector3(px + side * 0.035, py + 0.12, pz);
+  }
+  const gyrus = (b) => {
+    const w = SN(b.x * 1.7, b.y * 1.7, b.z * 1.7) * 0.6;
+    let r = 1 - Math.abs(SN(b.x * 4.4 + w, b.y * 4.4 - w, b.z * 4.4 + w * 0.5)); r *= r;
+    let r2 = 1 - Math.abs(SN(b.x * 10 + 3, b.y * 10, b.z * 10 - 2)); r2 *= r2;
+    return r * 0.78 + r2 * 0.22;
+  };
+  const cS = new T3.Color('#4a1324').convertSRGBToLinear(), cG = new T3.Color('#cf8682').convertSRGBToLinear(), cM = new T3.Color('#a85a63').convertSRGBToLinear();
+  function hemi(side) {
+    const geo = new T3.SphereGeometry(1, 220, 150), pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+    const v = new T3.Vector3(), cc = new T3.Color(), ctr = new T3.Vector3(side * 0.25, 0.12, 0);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const b = shape(v.x, v.y, v.z, side), n = b.clone().sub(ctr).normalize();
+      const medial = v.x * side < 0 ? Math.min(1, -v.x * side * 4) : 0;
+      const h = gyrus(b), d = (h - 0.55) * 0.075 * (1 - 0.75 * medial);
+      b.addScaledVector(n, d);
+      pos.setXYZ(i, b.x, b.y, b.z);
+      const k = T3.MathUtils.smoothstep(h, 0.4, 0.88);
+      cc.copy(cS).lerp(cG, k).lerp(cM, medial * 0.4);
+      const tint = SN(b.x * 2.3, b.y * 2.3, b.z * 2.3) * 0.025;
+      col[i * 3] = cc.r + tint; col[i * 3 + 1] = cc.g + tint * 0.6; col[i * 3 + 2] = cc.b + tint * 0.6;
+    }
+    geo.setAttribute('color', new T3.BufferAttribute(col, 3)); geo.computeVertexNormals();
+    return geo;
+  }
+  function cerebellum() {
+    const geo = new T3.SphereGeometry(1, 160, 100), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), v = new T3.Vector3(), cc = new T3.Color();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const f = 0.5 + 0.5 * Math.sin(v.y * 70 + SN(v.x * 3, v.y * 3, v.z * 3) * 4);
+      const r = 1 + (f - 0.5) * 0.05;
+      const bi = 1 - 0.18 * Math.exp(-(v.x * v.x) / 0.02);   // Einkerbung in der Mitte
+      pos.setXYZ(i, v.x * 0.5 * r * bi, v.y * 0.27 * r, v.z * 0.34 * r);
+      cc.copy(cS).lerp(cG, 0.25 + f * 0.55); col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
+    }
+    geo.setAttribute('color', new T3.BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
+  }
+  const mat = new T3.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.45, emissive: new T3.Color('#3a0d16'), emissiveIntensity: 0.3 });
+  const B = new T3.Group(); scene.add(B);
+  const hemis = [hemi(-1), hemi(1)];
+  hemis.forEach(g => B.add(new T3.Mesh(g, mat)));
+  const cb = new T3.Mesh(cerebellum(), mat); cb.position.set(0, -0.33, -0.66); cb.rotation.x = 0.25; B.add(cb);
+  const stem = new T3.Mesh(new T3.CylinderGeometry(0.12, 0.08, 0.5, 40), new T3.MeshPhysicalMaterial({ color: new T3.Color('#a3605f').convertSRGBToLinear(), roughness: 0.55, clearcoat: 0.15 }));
+  stem.position.set(0, -0.5, -0.24); stem.rotation.x = 0.38; B.add(stem);
+  // weiche Aura hinter dem Hirn
+  const auraTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gr.addColorStop(0, 'rgba(130,60,210,.5)'); gr.addColorStop(0.38, 'rgba(40,140,255,.16)'); gr.addColorStop(0.68, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return new T3.CanvasTexture(c); })();
+  const aura = new T3.Sprite(new T3.SpriteMaterial({ map: auraTex, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }));
+  aura.scale.set(4.2, 3.2, 1); aura.position.set(0, 0, -1.2); scene.add(aura);
+  scene.add(new T3.HemisphereLight('#ffe2dc', '#250c1a', 0.5));
+  const key = new T3.DirectionalLight('#fff0e8', 0.95); key.position.set(2, 3, 3); scene.add(key);
+  const rimA = new T3.PointLight('#3fd2ff', 2.2, 9); rimA.position.set(-3, 1.2, -2.5); scene.add(rimA);
+  const rimB = new T3.PointLight('#ff3fbf', 1.9, 9); rimB.position.set(3, -0.6, -2.5); scene.add(rimB);
+
+  const haloTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new T3.CanvasTexture(c); })();
+  /* Indikator-Knoten auf der Hirnoberfläche – jeder Datenstrom fliesst zu „seinem“ Indikator */
+  const TYPE = { t: ['Trades', '#38ffb4'], b: ['Orderbuch', '#36b6ff'], k: ['Kerzen', '#ffb52e'], x: ['Liq · Funding', '#ff40c4'] };
+  const HUBS = [['EMA 9/21', 'k', -1, 0.55, 0.62], ['EMA 50', 'k', 1, 0.62, 0.55], ['VWAP', 'k', -1, 0.25, 0.05], ['RSI 7', 'k', 1, 0.3, -0.05], ['ATR 14', 'k', -1, 0.75, -0.35],
+    ['ADX', 'k', 1, 0.72, -0.4], ['Bollinger', 'k', -1, 0.05, -0.62], ['Volumen', 'k', 1, 0.05, 0.75], ['CVD', 't', -1, -0.15, 0.62], ['Orderbuch', 'b', 1, -0.12, -0.7],
+    ['Liquidationen', 'x', -1, -0.38, 0.2], ['Funding', 'x', 1, -0.36, 0.25]];
+  const hubs = HUBS.map(([name, type, side, y, z]) => {
+    const x = side * Math.sqrt(Math.max(0.05, 1 - y * y - z * z)) * 0.95;
+    const d = new T3.Vector3(x, y, z).normalize();
+    const b = shape(d.x, d.y, d.z, side), n = b.clone().sub(new T3.Vector3(side * 0.25, 0.12, 0)).normalize();
+    const local = b.addScaledVector(n, 0.06);
+    const col = new T3.Color(TYPE[type][1]);
+    const core = new T3.Mesh(new T3.SphereGeometry(0.02, 16, 12), new T3.MeshBasicMaterial({ color: col }));
+    core.position.copy(local); B.add(core);
+    const halo = new T3.Sprite(new T3.SpriteMaterial({ map: haloTex, color: col, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
+    halo.position.copy(local); halo.scale.setScalar(0.22); B.add(halo);
+    const el = document.createElement('div'); el.className = 'b3h'; el.style.setProperty('--c', TYPE[type][1]); el.textContent = name; ov.appendChild(el);
+    return { name, type, local, n, core, halo, el, col, e: 0, world: new T3.Vector3() };
+  });
+  const hubsOf = t => hubs.filter(h => h.type === t);
+
+  /* Datenquellen (Assets) */
+  const ports = SYMS.map((s, i) => {
+    const el = document.createElement('div'); el.className = 'b3p';
+    el.innerHTML = `<b>${NAME[s]}</b><span class="pp" id="b3px-${s}">–</span><div class="bars"><i class="l"><u id="b3l-${s}"></u></i><em id="b3lv-${s}">0</em><i class="s"><u id="b3s-${s}"></u></i><em id="b3sv-${s}">0</em></div><small id="b3g-${s}"></small>`;
+    ov.appendChild(el);
+    return { s, i, el, card: new T3.Vector3(), pos: new T3.Vector3(), acc: { t: 0, b: 0, k: 0, x: 0 }, rr: 0 };
+  });
+
+  /* Stromlinien (feste Bahnen) Quelle → Indikator */
+  const SEG = 28, pairs = []; ports.forEach(p => hubs.forEach(h => pairs.push([p, h])));
+  const lg = new T3.BufferGeometry(), lp = new Float32Array(pairs.length * SEG * 2 * 3), lc = new Float32Array(pairs.length * SEG * 2 * 3);
+  lg.setAttribute('position', new T3.BufferAttribute(lp, 3)); lg.setAttribute('color', new T3.BufferAttribute(lc, 3));
+  const lines = new T3.LineSegments(lg, new T3.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, blending: T3.AdditiveBlending, depthWrite: false }));
+  scene.add(lines);
+  const ctrl = (a, b, out) => out.set((a.x + b.x) / 2 - Math.sign(a.x) * 0.25, (a.y + b.y) / 2 + 0.55, (a.z + b.z) / 2 + 0.35);
+  const bez = (a, c, b, t, out) => { const u = 1 - t; return out.set(u * u * a.x + 2 * u * t * c.x + t * t * b.x, u * u * a.y + 2 * u * t * c.y + t * t * b.y, u * u * a.z + 2 * u * t * c.z + t * t * b.z); };
+
+  /* Partikel mit Schweif – Anzahl = echte Events pro Sekunde */
+  const MAX = 700, TR = 7, NP = MAX * TR;
+  const pg = new T3.BufferGeometry(), pp = new Float32Array(NP * 3), pc = new Float32Array(NP * 3), pa = new Float32Array(NP), ps = new Float32Array(NP);
+  pg.setAttribute('position', new T3.BufferAttribute(pp, 3)); pg.setAttribute('color', new T3.BufferAttribute(pc, 3));
+  pg.setAttribute('a', new T3.BufferAttribute(pa, 1)); pg.setAttribute('sz', new T3.BufferAttribute(ps, 1));
+  const pts = new T3.Points(pg, new T3.ShaderMaterial({ transparent: true, depthWrite: false, blending: T3.AdditiveBlending,
+    vertexShader: 'attribute float a;attribute float sz;attribute vec3 color;varying float va;varying vec3 vc;void main(){va=a;vc=color;vec4 m=modelViewMatrix*vec4(position,1.);gl_PointSize=sz*(320./-m.z);gl_Position=projectionMatrix*m;}',
+    fragmentShader: 'varying float va;varying vec3 vc;void main(){vec2 d=gl_PointCoord-.5;float r=length(d);if(r>.5)discard;float core=pow(max(0.,1.-r*2.),3.);float halo=exp(-r*r*18.);gl_FragColor=vec4(vc*(halo*.9+core*1.4),(halo*.55+core)*va);}' }));
+  pts.frustumCulled = false; scene.add(pts);
+  const parts = [];
+
+  /* Signal-Ring */
+  const rings = [];
+  function ring(col) { const m = new T3.Mesh(new T3.TorusGeometry(1.15, 0.006, 8, 200), new T3.MeshBasicMaterial({ color: new T3.Color(col), transparent: true, blending: T3.AdditiveBlending, depthWrite: false })); m.rotation.x = Math.PI / 2; m.position.y = 0.05; scene.add(m); rings.push({ m, t: 0 }); }
+
+  /* Layout */
+  let W = 0, H = 0, dist = 4.6, aspect = 2;
+  function layout() {
+    W = box.clientWidth; H = box.clientHeight; aspect = W / Math.max(1, H);
+    R.setSize(W, H, false);
+    cam.aspect = aspect; dist = aspect < 1.1 ? 4.4 / Math.max(0.5, aspect) * 1.2 : aspect < 1.7 ? 5.2 : 4.6;
+    cam.position.set(0, 0.35, dist); cam.lookAt(0, 0.02, 0); cam.updateProjectionMatrix();
+    const vh = 2 * dist * Math.tan(T3.MathUtils.degToRad(16)), vw = vh * aspect;
+    const narrow = aspect < 1.1;
+    ports.forEach((p, i) => {
+      const sx = i < 2 ? -1 : 1, sy = i % 2 ? -1 : 1;
+      p.pos.set(sx * (narrow ? vw * 0.25 : Math.min(vw * 0.36, 2.9)), narrow ? (sy > 0 ? vh * 0.37 : -vh * 0.25) : sy * vh * 0.24, 0.2);
+      p.card.copy(p.pos); p.pos.x -= sx * (narrow ? 0 : 0.5); if (narrow) p.pos.y -= sy * 0.32;
+    });
+    box.classList.toggle('narrow', narrow);
+  }
+  new ResizeObserver(layout).observe(box);
+
+  /* Drehen per Maus / Finger */
+  let rotY = 0.75, rotX = -0.12, vel = RM ? 0 : 0.12, drag = null;
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, ry: rotY, rx: rotX }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!drag) return; rotY = drag.ry + (e.clientX - drag.x) * 0.008; rotX = T3.MathUtils.clamp(drag.rx + (e.clientY - drag.y) * 0.006, -0.7, 0.5); });
+  const end = () => { drag = null; }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+
+  let visible = true; new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(box);
+  let last = performance.now(), lastEvals = -1, pulse = 0, flashCol = new T3.Color('#000');
+  const tmpC = new T3.Vector3(), tmp = new T3.Vector3(), proj = new T3.Vector3(), camDir = new T3.Vector3();
+
+  function spawn(dt) {
+    if (!state || !state.rate) return;
+    for (const p of ports) {
+      const r = state.rate[p.s] || {};
+      for (const t of ['t', 'b', 'k', 'x']) {
+        const v = r[t] || 0; if (!v) continue;
+        p.acc[t] += Math.min(16, 1.2 + Math.sqrt(v) * 2.1) * dt;
+        while (p.acc[t] >= 1) {
+          p.acc[t] -= 1; if (parts.length >= MAX) continue;
+          const hs = hubsOf(t), h = hs[(p.rr++) % hs.length];
+          parts.push({ p, h, t: 0, sp: 0.42 + Math.random() * 0.35, col: h.col, j: (Math.random() - 0.5) * 0.25 });
+        }
+      }
+    }
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!visible || !W) return;
+    if (!drag) rotY += vel * dt;
+    B.rotation.set(rotX, rotY, 0);
+    B.updateMatrixWorld();
+    if (!RM) spawn(dt);
+    if (state && state.evals !== lastEvals) { lastEvals = state.evals; hubs.forEach(h => { h.e = Math.max(h.e, 0.35); }); }
+    pulse = Math.max(0, pulse - dt * 1.2);
+    mat.emissive.setRGB(0.23 + flashCol.r * pulse * 0.5, 0.05 + flashCol.g * pulse * 0.5, 0.09 + flashCol.b * pulse * 0.5); mat.emissiveIntensity = 0.3 + pulse * 0.35;
+    cam.getWorldDirection(camDir);
+    // Hubs
+    for (const h of hubs) {
+      h.world.copy(h.local).applyMatrix4(B.matrixWorld);
+      h.e = Math.max(0, h.e - dt * 1.6);
+      h.core.scale.setScalar(1 + h.e * 0.8); h.halo.scale.setScalar(0.2 + h.e * 0.28); h.halo.material.opacity = 0.45 + h.e * 0.55;
+      const nW = tmp.copy(h.n).transformDirection(B.matrixWorld), face = -nW.dot(camDir);
+      proj.copy(h.world).project(cam);
+      const sx = (proj.x * 0.5 + 0.5) * W, sy = (-proj.y * 0.5 + 0.5) * H;
+      h.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+      h.el.style.opacity = String(T3.MathUtils.clamp(face * 2.2 + 0.15, 0, 1) * (0.55 + h.e * 0.9));
+    }
+    // Stromlinien
+    let o = 0;
+    for (const [p, h] of pairs) {
+      ctrl(p.pos, h.world, tmpC);
+      const c = TYPE[h.type][1], cc = h.col;
+      for (let s = 0; s < SEG; s++) {
+        bez(p.pos, tmpC, h.world, s / SEG, tmp); lp[o] = tmp.x; lp[o + 1] = tmp.y; lp[o + 2] = tmp.z;
+        bez(p.pos, tmpC, h.world, (s + 1) / SEG, tmp); lp[o + 3] = tmp.x; lp[o + 4] = tmp.y; lp[o + 5] = tmp.z;
+        const f = 0.35 + 0.65 * (s / SEG);
+        lc[o] = cc.r * f; lc[o + 1] = cc.g * f; lc[o + 2] = cc.b * f; lc[o + 3] = cc.r * f; lc[o + 4] = cc.g * f; lc[o + 5] = cc.b * f; o += 6;
+      }
+    }
+    lg.attributes.position.needsUpdate = true; lg.attributes.color.needsUpdate = true;
+    // Partikel
+    let k = 0;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i]; q.t += q.sp * dt;
+      if (q.t >= 1) { q.h.e = Math.min(1, q.h.e + 0.5); parts.splice(i, 1); }
+    }
+    for (const q of parts) {
+      ctrl(q.p.pos, q.h.world, tmpC); tmpC.y += q.j; tmpC.z += q.j;
+      for (let s = 0; s < TR; s++) {
+        const tt = Math.max(0, q.t - s * 0.018);
+        bez(q.p.pos, tmpC, q.h.world, tt, tmp);
+        pp[k * 3] = tmp.x; pp[k * 3 + 1] = tmp.y; pp[k * 3 + 2] = tmp.z;
+        pc[k * 3] = q.col.r; pc[k * 3 + 1] = q.col.g; pc[k * 3 + 2] = q.col.b;
+        pa[k] = (1 - s / TR); ps[k] = (s ? 0.09 : 0.2) * (1 - s / (TR * 1.3)); k++;
+      }
+    }
+    for (let i = k; i < NP; i++) pa[i] = 0;
+    pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true; pg.attributes.a.needsUpdate = true; pg.attributes.sz.needsUpdate = true;
+    pg.setDrawRange(0, k);
+    // Ringe
+    for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const s = 1 + r.t * 0.9; r.m.scale.set(s, s, s); r.m.material.opacity = Math.max(0, 1 - r.t / 1.8); if (r.t > 1.8) { scene.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); rings.splice(i, 1); } }
+    // Quellen-Karten
+    for (const p of ports) {
+      proj.copy(p.card).project(cam);
+      const sx = (proj.x * 0.5 + 0.5) * W, sy = (-proj.y * 0.5 + 0.5) * H;
+      p.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+    }
+    R.render(scene, cam);
+  }
+  function text() {
+    if (!state) return;
+    for (const p of ports) {
+      const x = state.sc[p.s]; if (!x) continue;
+      $('b3px-' + p.s).textContent = fp(p.s, x.p);
+      $('b3l-' + p.s).style.width = x.l + '%'; $('b3s-' + p.s).style.width = x.s + '%';
+      $('b3lv-' + p.s).textContent = x.l; $('b3sv-' + p.s).textContent = x.s;
+      $('b3g-' + p.s).textContent = !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'Signale pausiert' : 'Signale aktiv';
+      $('b3g-' + p.s).className = !x.rdy || (x.gate && x.gate.length) ? 'pz' : 'on';
+    }
+    const tot = Object.values(state.rate || {}).reduce((a, r) => a + r.t + r.b + r.k + r.x, 0);
+    foot.innerHTML = `<span class="lg">${Object.values(TYPE).map(([n, c]) => `<i style="--c:${c}"></i>${n}`).join('')}</span><span>${tot} Datenpunkte/s · Latenz ${state.lat} ms<span class="wide"> · Analyse jede Sekunde · ziehen zum Drehen</span></span>`;
+  }
+  setInterval(text, 500);
+  layout(); requestAnimationFrame(frame);
+  return { flash(s, dir) { pulse = 1; flashCol.set(dir > 0 ? '#22ff7a' : '#ff3048'); ring(dir > 0 ? '#22ff7a' : '#ff3048'); hubs.forEach(h => { h.e = 1; }); } };
+})();
+
+/* ---------- Worker ---------- */
+const saved = store.get('scalp-trades', { day: '', list: [] });
+const today = new Date().toDateString();
+const W = new Worker(URL.createObjectURL(new Blob([$('engine').textContent], { type: 'text/javascript' })));
+W.onmessage = e => {
+  const m = e.data;
+  if (m.type === 'state') {
+    state = m; offset = m.T - Date.now(); trades = m.trades || [];
+    renderTop(); renderDiag(); renderActive(m.T); renderLog(); chartTrades();
+    store.set('scalp-trades', { day: new Date().toDateString(), list: trades });
+    saveHistory();
+  } else if (m.type === 'hist') setHist(m.sym, m.c);
+  else if (m.type === 'k') upd(m.sym, m.k);
+  else if (m.type === 'signal') alarm(m.tr);
+  else if (m.type === 'meta') {
+    for (const s of SYMS) {
+      const tk = m.tick[s]; prec[s] = Math.max(0, Math.min(6, Math.round(-Math.log10(tk))));
+      ok[s] = m.ok[s];
+      if (charts[s]) charts[s].se.applyOptions({ priceFormat: { type: 'price', precision: prec[s], minMove: tk } });
+    }
+  }
+};
+W.onerror = e => { $('stx').textContent = 'Engine-Fehler: ' + (e.message || 'unbekannt'); };
+W.postMessage({ type: 'start', trades: saved.day === today ? saved.list : [] });
+renderActive(Date.now()); renderLog();
+}
+</script>
+</body>
+</html>

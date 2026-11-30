@@ -174,7 +174,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:42</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:54</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -1136,7 +1136,9 @@ async function alInfo() {
 }
 async function alTicker() {
   const T = Date.now();
-  for (const x of await alJ('/fapi/v1/ticker/24hr')) { const p = +x.lastPrice, v = +x.quoteVolume; if (fin(p) && p > 0 && fin(v)) AL.tick[x.symbol] = Object.assign(AL.tick[x.symbol] || {}, { p, v, ch: +x.priceChangePercent / 100, t: T }); }
+  for (const x of await alJ('/fapi/v1/ticker/24hr')) { const p = +x.lastPrice, v = +x.quoteVolume; if (!(fin(p) && p > 0 && fin(v))) continue;
+    const o = AL.tick[x.symbol]; if (o && o.p && T - o.t < 300000 && Math.abs(p / o.p - 1) > 0.5) { alLog(x.symbol + ': unplausibler Kurs verworfen (' + p + ')'); continue; }   // Ausreisser
+    AL.tick[x.symbol] = Object.assign(o || {}, { p, v, ch: +x.priceChangePercent / 100, t: T }); }
 }
 async function alBook() {
   for (const x of await alJ('/fapi/v1/ticker/bookTicker')) { const b = +x.bidPrice, a = +x.askPrice; if (b > 0 && a >= b) AL.book[x.symbol] = { sp: (a - b) / ((a + b) / 2) }; }
@@ -1394,8 +1396,9 @@ function setupFor(sym, h1, h4, d, P, fund, T, dir) {
   return { setup: r.setup, hsc: r.sc, d: dd, entry: P, sl: P - dir * dd, tp, hwhy: r.why.slice(0, 5), obstacle: first,
     obsBefore: first == null ? 0 : dir * (first - tp[0]) < 0 ? 1 : dir * (first - tp[1]) < 0 ? 2 : dir * (first - tp[2]) < 0 ? 3 : 0 };
 }
-function grade(R, su, btcAlarm) {
+function grade(R, su, btcAlarm, btcStale) {
   const warn = R.warn.slice();
+  if (btcStale) warn.push({ k: 'btcdata', txt: 'BTC-Daten fehlen oder sind veraltet – keine Freigabe', crit: true });
   if (su && su.setup && su.obsBefore === 1) warn.push({ k: 'rr', txt: 'Widerstand vor TP1 – zu geringes Chance-Risiko', crit: true });
   else if (su && su.setup && su.obsBefore) warn.push({ k: 'rr2', txt: (R.dir > 0 ? 'Widerstand' : 'Support') + ' vor TP' + su.obsBefore, crit: false });
   if (su && su.stale) warn.push({ k: 'data', txt: 'Unzureichende Datenqualität (Kerzen nicht aktuell)', crit: true });
@@ -1452,7 +1455,7 @@ function mkTrade(c, T) {
 /* ---------- 8. Live-Scan (stündlich, gestaffelt: alle Coins grob → Vorauswahl im Detail) ---------- */
 function alPost(phase) {
   post('alt', { phase, v: SCV, prog: AL.prog, at: AL.at, evalAt: AL.evalAt || 0, next: AL.next, n: AL.n, ex: AL.ex, err: AL.err, res: AL.res, trades: AL.trades, sectors: AL.sectors,
-    btc: AL.btc ? { regime: AL.btc.regime, warn: AL.btc.warn, alarm: AL.btc.alarm, r24: AL.btc.r24, breadth: AL.btc.breadth } : null,
+    btc: AL.btc ? { regime: AL.btc.regime, warn: AL.btc.warn, alarm: AL.btc.alarm, r24: AL.btc.r24, breadth: AL.btc.breadth, stale: !!AL.btc.stale } : null,
     log: AL.log.slice(-20), ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, cfg: SCC, fee: CFG.fee });
 }
 async function alScan() {
@@ -1496,8 +1499,8 @@ async function alScan() {
       r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
       if (r.ob && r.h1 && r.h1.length > 40) r.ob.absorb = absorption(closed(r.h1, TFS.e, now()));
     }
-    AL.short = short; AL.ctx = ctx;
-    alEval();
+    AL.short = short; AL.ctx = ctx; AL.bHist = [];
+    alBtcLive(); alEval();
     AL.at = Date.now(); AL.prog = null;
   } catch (e) { AL.err = e.message; AL.prog = null; alLog('Scan-Fehler: ' + e.message); }
   finally { AL.busy = false; AL.next = Math.floor(Date.now() / 3600000) * 3600000 + 3600000 + 40000; alPost('done'); }
@@ -1506,11 +1509,11 @@ async function alScan() {
 function alEval() {
   const short = AL.short, ctx = AL.ctx, btc = ctx.btc, T2 = now(), cand = [];
   for (const r of short) {
-    const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > 120000, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
+    const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > STALE_MS, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
     r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
     const V = { d: r.d, h4: r.h4, iD: r.d.length - 1, i4: r.h4.length - 1, I: r.I, P, h1: h1c, fund: (AL.prem[r.s] || {}).f != null ? AL.prem[r.s].f : r.fund, oi: r.oi, ls: r.ls, liq: r.liq, ob: r.ob };
     const Lm = modules(V, 1, ctx), Sm = modules(V, -1, ctx), R = Lm.score >= Sm.score ? Lm : Sm, other = R === Lm ? Sm : Lm;
-    const su = stale ? { note: 'Kurs veraltet (> 2 min)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, V.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
+    const su = stale ? { note: 'Kurs veraltet (> 60 s)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, V.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
     cand.push(candidate(r, R, other, su, btc, P));
   }
   const gOrd = { 'A+': 0, 'A': 1, 'B': 2, '–': 3 };
@@ -1527,6 +1530,18 @@ function alEval() {
   AL.evalAt = Date.now();
 }
 let alQBusy = false;
+const STALE_MS = 60000;                                       // Kurs älter als 60 s = veraltet
+/* BTC-Frühwarnung mit Live-Kurs: Kursverlauf der letzten Stunde (Schwankung innerhalb der Stunde), fehlende/veraltete Daten sperren Freigaben */
+function alBtcLive() {
+  if (!AL.bD || !AL.ctx) return;
+  const k = AL.tick.BTCUSDT, T = Date.now();
+  if (!k || !(k.p > 0) || T - k.t > STALE_MS) { AL.ctx.btc = Object.assign({}, AL.ctx.btc, { stale: true, alarm: Math.max(1, AL.ctx.btc.alarm || 0), warn: ['BTC-Daten fehlen oder sind veraltet – keine neuen Freigaben'] }); AL.btc = AL.ctx.btc; return; }
+  AL.bHist = (AL.bHist || []).filter(x => x.t > T - 3600000); AL.bHist.push({ t: T, p: k.p });
+  const b = btcCtx(AL.bD.I, AL.bD.iD, AL.bD.i4, k.p, AL.bD.alts); b.breadth = AL.ctx.btc.breadth;
+  const ps = AL.bHist.map(x => x.p), rng = ps.length > 3 ? (Math.max(...ps) - Math.min(...ps)) : 0, aw = AL.bD.I.h4.atr.slice(-20).filter(fin), atrAvg = aw.length ? aw.reduce((s, x) => s + x, 0) / aw.length : 0;
+  if (atrAvg && rng > atrAvg) { b.volHigh = true; b.alarm = Math.max(b.alarm, 1); b.warn.push('BTC schwankt stark in der letzten Stunde (' + (rng / k.p * 100).toFixed(1) + ' %)'); }
+  AL.ctx.btc = b; AL.btc = b;
+}
 async function alQuick() {                                    // alle 30 s: Vorauswahl mit Live-Kurs neu bewerten; bei 1H-Schluss 1H-Kerzen nachladen
   if (AL.busy || alQBusy || !AL.short || !AL.short.length) return; alQBusy = true;
   try {
@@ -1535,15 +1550,14 @@ async function alQuick() {                                    // alle 30 s: Vora
       const c1 = r.h1 ? closed(r.h1, TFS.e, T) : null;
       if (!c1 || !c1.length || c1[c1.length - 1].t !== lastClosed) { try { r.h1 = await alK(r.s, '1h', 300); await sleep(alGap); } catch (e) {} }
     }
-    if (AL.bD && AL.tick.BTCUSDT && Date.now() - AL.tick.BTCUSDT.t < 120000) {   // BTC-Frühwarnung mit Live-Kurs
-      const b = btcCtx(AL.bD.I, AL.bD.iD, AL.bD.i4, AL.tick.BTCUSDT.p, AL.bD.alts); b.breadth = AL.ctx.btc.breadth; AL.ctx.btc = b; AL.btc = b;
-    }
+    if (AL.busy) return;                                       // grosser Scan hat inzwischen begonnen → keine Bewertung mit altem Stand
+    alBtcLive();
     alEval(); alPost('quick');
   } catch (e) { alLog('Schnellprüfung: ' + e.message); }
   finally { alQBusy = false; }
 }
 function candidate(r, R, other, su, btc, P) {
-  const G = grade(R, su, btc.alarm), rc = AL.ret[r.s];
+  const G = grade(R, su, btc.alarm, btc.stale), rc = AL.ret[r.s];
   return { sym: r.s, sec: r.sec, tick: r.tick, dir: R.dir, score: R.score, other: other.score, clear: R.score - other.score >= 10, grade: G.g, status: G.status,
     warn: G.warn, warnTxt: G.warn.map(w => w.txt), p: P, ch: (AL.tick[r.s] || {}).ch, v: r.v, spread: r.ob && r.ob.sp != null ? r.ob.sp : r.sp, fund: r.fund,
     oi: r.oi ? r.oi.c24 : null, ls: r.ls ? r.ls.r : null, ob: r.ob ? { sp: r.ob.sp, depth: r.ob.depth, imb: r.ob.imb, stable: r.ob.stable, walls: r.ob.walls, spoof: r.ob.spoof, absorb: r.ob.absorb || '' } : null,
@@ -2402,7 +2416,8 @@ renderActive(Date.now()); renderLog();
   AW.onerror = e => { $('altSum').textContent = 'Scanner-Fehler: ' + (e.message || 'unbekannt'); };
   AW.onmessage = e => {
     const m = e.data; if (!m) return;
-    if (m.type === 'alt') { A = m; store.set('alt-trades', m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 90 * 86400000).slice(-800)); render(); }
+    if (m.type === 'alt') { A = m; store.set('alt-trades', m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 90 * 86400000).slice(-800));
+      if (m.at && !m.prog) store.set('alt-last', { res: m.res, btc: m.btc, sectors: m.sectors, at: m.at, evalAt: m.evalAt, n: m.n }); render(); }
     else if (m.type === 'altbt') { BT = m.phase === 'done' ? { res: m.res } : m.phase === 'error' ? { err: m.msg } : Object.assign(BT && !BT.res ? BT : {}, { prog: m }); renderBt(); }
   };
   function stat(list) {
@@ -2447,13 +2462,16 @@ renderActive(Date.now()); renderLog();
       ${r.skip ? `<p class="mut">Kein Papier-Trade: ${esc(r.skip)}</p>` : r.opened ? '<p class="pos">Als Papier-Trade erfasst.</p>' : ''}</div>`;
   }
   function render() {
-    const m = A; if (!m) return;
+    let m = A; if (!m) return;
+    const last = store.get('alt-last', null);                // Neustart: letzten Stand zeigen, bis der neue Scan fertig ist (nur Anzeige, gilt nicht als Freigabe)
+    if (!m.at && last && last.res) m = Object.assign({}, m, { res: last.res.map(r => Object.assign({}, r, { grade: r.grade === 'A' || r.grade === 'A+' ? 'B' : r.grade, status: 'Stand ' + hm(last.evalAt || last.at) + ' – wird neu geprüft' })), btc: last.btc, sectors: last.sectors, restored: last.evalAt || last.at });
     const busy = m.prog;
     $('nAlt').textContent = m.n || '–';
     $('altSum').innerHTML = busy ? `scannt ${Math.min(m.prog.i + 1, m.prog.n)}/${m.prog.n} · ${esc(m.prog.st)} · ${esc(nm(m.prog.s))}`
       : m.err ? `<span style="color:var(--r)">Fehler: ${esc(m.err)}</span> · neuer Versuch ${m.next ? hm(m.next) : ''}`
       : m.at ? `${m.n} Coins · Scan ${hm(m.at)} · Setups geprüft ${hm(m.evalAt || m.at, true)} (alle 30 s) · ${m.ws ? 'Live-Kurse' : 'Kurse jede Minute'}` : 'startet …';
     if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#alt input, #alt select')) return;   // Eingabe nicht überschreiben
+    const restoredNote = m.restored ? `<p class="warn">Neustart: Anzeige zeigt den letzten Stand von ${hm(m.restored)}. Freigaben gibt es erst nach der Neuprüfung (Scan läuft).</p>` : '';
     const bar = busy ? `<div class="altp"><u style="width:${(Math.min(m.prog.i + 1, m.prog.n) / Math.max(1, m.prog.n) * 100).toFixed(0)}%"></u></div>` : '';
     const b = m.btc, top = b ? `<div class="atop"><div class="abtc ${b.alarm >= 2 ? 'al2' : b.alarm ? 'al1' : ''}"><b>BTC-Frühwarnung</b> · Regime ${esc(b.regime)} · 24 h ${pc(b.r24)} · Marktbreite ${Math.round(b.breadth * 100)} % über EMA 50 ${b.warn.length ? '<br>' + b.warn.map(esc).join('<br>') : '<br>keine Warnung'}</div>
       <div class="arot"><b>Branchen (24 h)</b> ${(m.sectors || []).map(s => `<span class="${s.rot ? 'rot' : ''}" title="7 T ${pc(s.r7)} · Rang ${s.rank7} → ${s.rank24}">${esc(s.k)} ${pc(s.r24)} · ${esc(nm(s.lead))}${s.rot ? ' · Rotation' : ''}</span>`).join('') || '–'}</div></div>` : '';
@@ -2473,7 +2491,7 @@ renderActive(Date.now()); renderLog();
       return `<tr class="${!live && t.st === 'zu' ? (t.re > 0 ? 'rw' : t.re < 0 ? 'rl' : '') : ''}"><td>${when(t.t)}</td><td>${esc(nm(t.sym))}</td><td>${t.dir > 0 ? 'Long' : 'Short'}</td><td>${esc(t.grade || '')} · ${t.score}</td><td>${fpx(t.entry, t.tick)}</td><td>${fpx(t.sl0, t.tick)}</td><td>${fpx(t.tp[0], t.tick)} / ${fpx(t.tp[1], t.tick)} / ${fpx(t.tp[2], t.tick)}</td><td>${live ? 'läuft' + (t.be ? ' · BE' : '') : esc(t.res)}</td><td>${sign(t.mfe || 0)} / ${sign(t.mae || 0)}</td><td style="color:${r > 0 ? 'var(--g)' : r < 0 ? 'var(--r)' : 'inherit'}">${r == null || !isFinite(r) ? '–' : sign(Math.round(r * 100) / 100) + ' R' + (live ? ' (Kurs)' : '')}</td></tr>`; }).join('');
     const c = m.cfg || {}, ex = m.ex || {};
     const was = new Set([...$('alt').querySelectorAll('details[open]')].map(d => d.dataset.k)); if (BT && !was.size) was.add('bt');
-    $('alt').innerHTML = bar + top +
+    $('alt').innerHTML = restoredNote + bar + top +
       `<div class="afl"><button data-f="0" class="${fdir === 0 ? 'on' : ''}">Alle</button><button data-f="1" class="${fdir === 1 ? 'on' : ''}">Long</button><button data-f="-1" class="${fdir === -1 ? 'on' : ''}">Short</button></div>` +
       (rows ? `<div class="arh"><span>#</span><span>Coin</span><span>Richtung</span><span>Stufe</span><span>Score</span><span class="hv">Volumen</span><span class="hv">OI</span><span>Setup</span></div>${rows}`
         : `<div class="nolog">${busy ? 'Erster Scan läuft – alle Coins werden nacheinander geladen, danach die 25 besten im Detail (Open Interest, Orderbuch, 1H). Dauert ca. 3–5 Minuten, Binance-Limits werden eingehalten.' : 'Noch keine Ergebnisse.'}</div>`) +

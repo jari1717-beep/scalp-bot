@@ -1634,7 +1634,8 @@ async function abRun(m) {
   for (const list of [open, openS]) for (const t of list) if (t.st === 'aktiv') { const c = C[t.sym], k = c.h1[c.h1.length - 1]; alClose(t, k.c, k.t + H, 'Ende Testzeitraum'); (t.shadow ? shadow : trades).push(t); }
   const S = L => btStatsX(L), by = (L, f) => { const g = {}; for (const t of L) { const k = f(t); (g[k] = g[k] || []).push(t); } const o = {}; for (const k in g) o[k] = S(g[k]); return o; };
   const bucket = t => t.score >= 90 ? '90–100' : t.score >= 80 ? '80–89' : t.score >= 70 ? '70–79' : '< 70';
-  const modVal = {}; for (const [k, n, mx] of MODS) { if (k === 'C') continue; const hi = shadow.filter(t => t.st === 'zu' && t.mods[k] >= mx / 2), lo = shadow.filter(t => t.st === 'zu' && t.mods[k] < mx / 2); modVal[k] = { name: n, hi: S(hi), lo: S(lo) }; }
+  const modVal = {}; for (const [k, n, m0] of MODS) { if (k === 'C') continue; const mx = k === 'G' ? 4 : m0;   // Backtest: Derivate nur Funding (max. 4)
+    const hi = shadow.filter(t => t.st === 'zu' && t.mods[k] >= mx / 2), lo = shadow.filter(t => t.st === 'zu' && t.mods[k] < mx / 2); modVal[k] = { name: n, hi: S(hi), lo: S(lo) }; }
   let eq = 0; const curve = trades.filter(t => t.st === 'zu').sort((a, b) => a.ct - b.ct).map(t => [t.ct, eq += t.r]);
   return { v: SCV, days, startT, endT, coins: coins.map(c => c.s), cfg: SCC,
     all: S(trades), seg: by(trades, t => t.seg), q: by(trades, t => t.q), dir: by(trades, t => t.dir > 0 ? 'Long' : 'Short'), regime: by(trades, t => t.regime), grade: by(trades, t => t.grade), score: by(trades, bucket),
@@ -2468,7 +2469,7 @@ renderActive(Date.now()); renderLog();
   }
   function renderBt() {
     const el = $('altBt'); if (!el) return;
-    const form = `<div class="btact"><label>Zeitraum <select id="abDays"><option value="180">180 Tage</option><option value="365" selected>365 Tage</option></select></label>
+    const form = `<div class="btact"><label>Zeitraum <select id="abDays"><option value="180">180 Tage</option><option value="365" selected>365 Tage</option><option value="730">730 Tage</option></select></label>
       <label>Coins <select id="abCoins"><option value="20">Top 20</option><option value="30" selected>Top 30</option><option value="50">Top 50</option></select></label>
       <button class="snd" id="abGo">Backtest starten</button>${BT && BT.prog && !BT.res ? '<button class="snd" id="abStop">Abbrechen</button>' : ''}</div>
       <p class="note">Gleiche Module und Handbuch-Regeln wie live, chronologisch Stunde für Stunde, Gebühren, Slippage 0,06 %, echtes historisches Funding. Nicht verfügbar: Open Interest, Long/Short-Ratio, Liquidationen, Orderbuch (Score wird auf die übrigen Module skaliert). <b>Survivorship-Bias:</b> Binance liefert nur heute gelistete Coins – gelöschte Verlierer fehlen, die Ergebnisse sind eher zu gut.</p>`;

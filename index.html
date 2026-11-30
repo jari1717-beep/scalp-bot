@@ -110,7 +110,7 @@ tr.rm td{color:var(--mut)}
 .note{color:var(--mut);font-size:12.5px;margin:10px 0}
 table.st{min-width:640px;font-size:13px}
 .chd .pz{color:var(--y)}.chd .on{color:var(--g)}.chd .fibst{color:#c4b5fd}
-/* Hirn */
+/* 3D-Erdkugel */
 .brainbox{position:relative;height:640px;background:radial-gradient(ellipse at 50% 42%,#1b1022 0,#0d0a14 38%,#07080a 75%);border:1px solid var(--line);border-radius:18px;overflow:hidden;touch-action:pan-y}
 #brainGL{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}#brainGL:active{cursor:grabbing}
 .b3o{position:absolute;inset:0;pointer-events:none}
@@ -176,7 +176,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 
   <section>
     <h2>Engine · Live-Datenfluss</h2>
-    <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Hirn: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
+    <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Erdkugel: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
   <p class="disc">Swing-Modus nach Handbuch: Trend Daily, Struktur/Setup 4H, Einstieg 1H, max. 7 Tage Haltedauer · Signale: Standard-Engine (Multi-Timeframe-Confluence: Trend-Pullback, EMA-Bounce, Breakout-Retest, Liquidity Sweep, Squeeze) · Fibonacci läuft nur zur Beobachtung mit (Backtest 730 Tage negativ), ohne Signale · Stop hinter dem Swing-Tief/-Hoch + ATR-Puffer · Portfolio-Heat: max. 4 offene Trades, korrelierte Märkte nicht doppelt in dieselbe Richtung · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
@@ -1334,7 +1334,7 @@ function alarm(t) {
   brain.flash(t.sym, t.dir);
 }
 
-/* ---------- 3D-Hirn: echte Datenströme → Indikatoren ---------- */
+/* ---------- 3D-Erdkugel: echte Datenströme → Indikatoren rund um die Welt ---------- */
 const brain = (() => {
   const box = $('brain3d'), cv = $('brainGL'), ov = $('b3o'), foot = $('b3f');
   const T3 = window.THREE;
@@ -1347,7 +1347,7 @@ const brain = (() => {
   const scene = new T3.Scene(), cam = new T3.PerspectiveCamera(32, 2, 0.1, 50);
   const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* Simplex-Noise 3D (Gustavson) für die Hirnwindungen */
+  /* Simplex-Noise 3D (Gustavson) für Farbvariation der Kontinente */
   const SN = (() => {
     const g = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]];
     const p = new Uint8Array(512), r = []; let s = 1234;
@@ -1367,88 +1367,91 @@ const brain = (() => {
     };
   })();
 
-  /* Hirnform: zwei Hemisphären, flache Innenseite, Schläfenlappen, flache Unterseite */
-  function shape(x, y, z, side) {
-    let px = x * 0.6, py = y * 0.66, pz = z * 1.0;
-    if (x * side < 0) px *= 0.18;
-    if (py < -0.12) py = -0.12 + (py + 0.12) * 0.5;
-    const tb = Math.exp(-((y + 0.42) ** 2) / 0.06 - ((z - 0.12) ** 2) / 0.22) * Math.max(0, x * side);
-    px += side * 0.1 * tb; py -= 0.07 * tb;
-    if (pz > 0.25) { px *= 1 - 0.16 * (pz - 0.25); py *= 1 - 0.1 * (pz - 0.25); }
-    if (pz < -0.6) py *= 1 - 0.25 * (-0.6 - pz);
-    return new T3.Vector3(px + side * 0.035, py + 0.12, pz);
-  }
-  const gyrus = (b) => {
-    const w = SN(b.x * 1.7, b.y * 1.7, b.z * 1.7) * 0.6;
-    let r = 1 - Math.abs(SN(b.x * 4.4 + w, b.y * 4.4 - w, b.z * 4.4 + w * 0.5)); r *= r;
-    let r2 = 1 - Math.abs(SN(b.x * 10 + 3, b.y * 10, b.z * 10 - 2)); r2 *= r2;
-    return r * 0.78 + r2 * 0.22;
-  };
-  const cS = new T3.Color('#4a1324').convertSRGBToLinear(), cG = new T3.Color('#cf8682').convertSRGBToLinear(), cM = new T3.Color('#a85a63').convertSRGBToLinear();
-  function hemi(side) {
-    const geo = new T3.SphereGeometry(1, 220, 150), pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
-    const v = new T3.Vector3(), cc = new T3.Color(), ctr = new T3.Vector3(side * 0.25, 0.12, 0);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const b = shape(v.x, v.y, v.z, side), n = b.clone().sub(ctr).normalize();
-      const medial = v.x * side < 0 ? Math.min(1, -v.x * side * 4) : 0;
-      const h = gyrus(b), d = (h - 0.55) * 0.075 * (1 - 0.75 * medial);
-      b.addScaledVector(n, d);
-      pos.setXYZ(i, b.x, b.y, b.z);
-      const k = T3.MathUtils.smoothstep(h, 0.4, 0.88);
-      cc.copy(cS).lerp(cG, k).lerp(cM, medial * 0.4);
-      const tint = SN(b.x * 2.3, b.y * 2.3, b.z * 2.3) * 0.025;
-      col[i * 3] = cc.r + tint; col[i * 3 + 1] = cc.g + tint * 0.6; col[i * 3 + 2] = cc.b + tint * 0.6;
+  /* Erdkugel: Land/Meer-Maske 1° (global-land-mask, Basis GLOBE/NOAA), daraus eine Textur mit weichen Küsten */
+  const LAND = (() => { const b = atob('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//8AFb///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA///+x/////76fAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/gD/p////////AAAAAAAAAACxBwAAAAHgAAAAAAAAAAAAAAAAAAAAAAAAAAA///uAf//////+AAAABrvwAAAAAAAAAAH8AAAAAAAAAAAAAAAAAAAAAAAAeHznn/h////////4AAAABXsAAAAAAAAAAAAD4AAAAAAAAAAAAAAAAAAAAAAEcIA5MfAI///////8AAAAAPFAAAAAAAAAAAAAcAAAAAAAAAAAAAAAAAAAAABoCGc8X/AH///////4AAAAAAAAAAAAAB4AAAAB9+AAAAAAAAAAAAAAAAAAAAAD/wMzz8AAAP/////2AAAAAAAAAAAAD4AAAA////AAAB/oAAAAAAAAAAAAAACAwACAcAAAAP/////+AAAAAAAAAAAAMAAAAX///6AAAAAAAAAAAAAAAAAAAAP+Ac8+M/gAAD////+8AAAAAAAAAAAA4AAAH///+O+HAAHAAAAAAAAAAAAAAAf/+4/Y/94AAD////+wAAAAAAAAAAABwAHhH///////8AHwAAAAAwAAAAAAAAON/8E4//9AADf////gAAAAAAAAAAABwAPZ+///////4nv/gAAAAAAAH8gAAAAAP+A8f//8AA3///ogAAAAAABtgAAAAAfv/////////////8AAAAAB///+B/2H/+DnDxf8AAz////AAAAAAA//wAAAA8Pv//////////////9H8wAP////////QsDPzwD8AAf///wAAAAAAG///wIBe/3+/////////////////+AD////////+//fz4Y/wA7//4AAAAAAAD///+I////v//////////////////4EP///////////5gD/8A///gAAAAAAAf//5+P///8//////////////////7w/////////////qAD+QAP/wABr8AAAAf8f+D///////////////////////AwAf///////////zwx/AAP/wAAP8AAAB/4/+f//////////////////////4AMAf//////////+DBAbwAH/AAADAAAAN/j/////////////////////////+AAH///////////4AwgHQAD/AAAAAAAAf/H///////////////////////n/6AAP///////////wAA/AAAB+AAAAAAAB/+H//////////////////////jP+AAAH/9z////////gAA/wAAAMAAAAAACB//D7////////////////////+A/YAAAA/xAD///////gAA/wQAAAAAAAAAAB9/Ab///////////////////+ODgAAAAAB0AAX//////4AA/94AAAAAAAAAYA5+C///////////////////4AAHQAAAAABcAAP//////8AAf/+AAAAAAAAB8AA+i///////////////////wAAfgAAAAAMAAAC///////wAf/+AAAAAAAAAYAOeH///////////////////AAA/gAAAABQAAADf//////8Af//AAAAAAAAAcAPQH//////////////////8AAA/AAAAAEAAAAAP///////z///4AAAAAAADuAEDv//////////////////+AAA+AAAAAAAAAABP///////x///8AAAAAAAPHAf/////////////////////4AA8AAAAAAAAAAAn///////x///8AAAAAAAPPx//////////////////////6AA4AAAAAAAAAAAD///////////6AAAAAAAAPH//////////////////////6AAwAAAAAAAAAAAC///////////kAAAAAAAAQP//////////////////////zAAAAAAAAAAAAAABv////////+MMAAAAAAAAC///////////////////////7AAAAAAAAAAAAAAAL////////7wPgAAAAAAAf///////////////////////yAAAAAAAAAAAAAAAP/////////gCgAAAAAAAD///////////////////////iAAAAAAAAAAAAAAAP/////////pAAAAAAAAAD/////vP////////////////BAAAAAAAAAAAAAAAP/////////+AAAAAAAAAB//v//GP///////////////+AAAAAAAAAAAAAAAAP////////8wAAAAAAAAAB//P/+EP///////////////8CAAAAAAAAAAAAAAAP////////wgAAAAAAAADj/jz/+AD///////////////4HgAAAAAAAAAAAAAAP////////gAAAAAAAAAH/4Fw/4AA//////////////+ACAAAAAAAAAAAAAAAP////////gAAAAAAAAAH/wAcP8PA//////////////8AAAAAAAAAAAAAAAAAP///////8AAAAAAAAAAH/gMHfV///////////////v4AMAAAAAAAAAAAAAAAP///////8AAAAAAAAAAH/IMCOH//////////////+ZwAMAAAAAAAAAAAAAAAH///////oAAAAAAAQAAH/AACGP//////////////8BwAMAAAAAAAAAAAAAAAH///////wAAAAAAAAAAH+AAYDH//////////////+g4AYAAAAAAAAAAAAAAAD///////wAAAAAAAAAAAgf+AABs//////////////g4D4AAAAAAAAAAAAAAAB///////wAAAAAAAAAAAh/+AAAA//////////////A4fwAAAAAAAAAAAAAAAB///////gAAAAAAAAAAB//8AAAA//////////////Ah2AAAAAAAAAAAAAAAAAP/////+AAAAAAAAAAAD//+AAAB//////////////gjwAAAAAAAAAAAAAAAAAH/////4AAAAAAAAAAQH///4GAB//////////////gBAAAAAAAAAAAAAAAAAAG/////4AAAAAAAAAAAP///8PwD//////////////gCAAAAAAAAAAAAAAAAAACf////4AAAAAAAAAAAP////v////////////////gAAAAAAAAAAAAAAAAAAABv//xAYAAAAAAAAAAAP//////3//H///////////gAAAAAAAAAAAAAAAAAAAAv//AAYAAAAAAAAAAAf/////////H///////////wAAAAAAAAAAAAAAAAAAAB3/+AAcAAAAAAAAAAB///////8//h///////////gAAAAAAAAAAAAAAAAAAAAZ/+AAMAAAAAAAAAAD///////8//wH//////////AAAAAAAAAAAAAAAAAAAAAJ/+AAEAAAAAAAAAAH///////+f/wB/f////////AAAAAAAAAAAAAAAAAAAAAI/8AAAAAAAAAAAAAH///////+f/44Af///////8QAAAAAAAAAAAAAAAAAAAACf8AAAAAAAAAAAAAP///////+H//+AP///////4gAAAAAAAAAAAAAAAAAAAAAP8AAvAAAAAAAAAAP////////H///AD///////ggAAAAAAAAAAAAAAAAAAAAAH8AQBggAAAAAAAAf////////n//+ADf/4P//YAAAAAAAAAAAAAAAAAAAAAAAH+A4AYAAAAAAAAAP////////j//+AAf/4H/+IAAAAAAAAAAAAAAAgAAAAAAAH/B4ABwAAAAAAAAP////////h//8AAf/gD/8YAAAAAAAAAAAAAAAAAAAAAAAD/lwAD8AAAAAAAAP////////x//4AAf/AD/8QAAAAAAAAAAAAAAAAAAAAAAAAf/wAAAAAAAAAAAP////////4//gAAf+AB/+AAwAAAAAAAAAAAAAAAAAAAAAAH/wAAAAAAAAAAAP////////4f+AAAf8AD//AAwAAAAAAAAAAAAAAAAAAAAAAAH/AAAAAAAAAAAf////////8/8AAAPwAAP/gAgAAAAAAAAAAAAAAAAAAAAAAAD/gAAAAAAAAAAf////////+fgAAAPwAAP/gAwAAAAAAAAAAAAAAAAAAAAAAAA/AAAAAAAAAAAf/////////eAAAAHwAAP/gAsAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAf/////////gBAAAHwAAM/gAKAAAAAAAAAAAAAAAAAAAAAAAADABIAAAAAAAAH/////////gIAAADwAAEfgALAAAAAAAAAAAAAAAAAAAAAAAADgPfIAAAAAAAH/////////34AAADwAAIPABIAAAAAAAAAAAAAAAAAAAAAAAAAyPf+AAAAAAAD//////////4AAADoAAIEACBAAAAAAAAAAAAAAAAAAAAAAAAA8///AAAAAAAB//////////wAAABIAAMAAEHAAAAAAAAAAAAAAAAAAAAAAAAAE///gAAAAAAB//////////wAAAAMAAEAAADgIAAAAAAAAAAAAAAAAAAAAAAAAf//wAAAAAAAf/////////gAAAAMAADAAMDAAAAAAAAAAAAAAAAAAAAAAAAAA////gAAAAAAP/B///////gAAAAAABDgAeAAAAAAAAAAAAAAAAAAAAAAAAAAAf///wAAAAAACAA3//////AAAAAAAAxgA+AAAAAAAAAAAAAAAAAAAAAAAAAAAf///4AAAAAAAAAD/////+AAAAAAAAZgB8BAAAAAAAAAAAAAAAAAAAAAAAAAB////4AAAAAAAAAD/////8AAAAAAAAMwH8AIAAAAAAAAAAAAAAAAAAAAAAAAB////8AAAAAAAAAD/////wAAAAAAAAHQf8AIAAAAAAAAAAAAAAAAAAAAAAAAD////4AAAAAAAAAH/////gAAAAAAAAHgf8cIAAAAAAAAAAAAAAAAAAAAAAAAD/////AAAAAAAAAH/////AAAAAAAAAD4f8ASgAAAAAAAAAAAAAAAAAAAAAAAH////+4AAAAAAAAH/////AAAAAAAAABwP50QwAAAAAAAAAAAAAAAAAAAAAAAH/////+AAAAAAAAD////+AAAAAAAAAB8P5wAL4AgAAAAAAAAAAAAAAAAAAAAD//////4AAAAAAAB////8AAAAAAAAAA8AxQif/AAAAAAAAAAAAAAAAAAAAAAH//////8AAAAAAAA////4AAAAAAAAAAcAAQAD/gAAAAAAAAAAAAAAAAAAAAAH///////gAAAAAAA////4AAAAAAAAAAMABAAI/ywAAAAAAAAAAAAAAAAAAAAD///////gAAAAAAA////4AAAAAAAAAADgAAAIf8BAAAAAAAAAAAAAAAAAAAAD///////gAAAAAAAf///4AAAAAAAAAAB+AABA/4AAAAAAAAAAAAAAAAAAAAAB///////gAAAAAAAf///4AAAAAAAAAAAAfsgAOMAAAAAAAAAAAAAAAAAAAAAA///////AAAAAAAAf///8AAAAAAAAAAAABCAAAGgAAAAAAAAAAAAAAAAAAAAA///////AAAAAAAAP///+AAAAAAAAAAAAAAAAAAgBAAAAAAAAAAAAAAAAAAAAf/////+AAAAAAAAP///8AAAAAAAAAAAAAACgCAEAAAAAAAAAAAAAAAAAAAAAf/////8AAAAAAAAf///8AQAAAAAAAAAAAAB+CAAAAAAAQAAAAAAAAAAAAAAAP/////4AAAAAAAAf///+AQAAAAAAAAAAAAD8DAAAAAAAAAAAAAAAAAAAAAAAP/////4AAAAAAAA////+AwAAAAAAAAAAAA38DgAAAAAAAAAAAAAAAAAAAAAAH/////4AAAAAAAA////+BwAAAAAAAAAAAD/8HgAAAAAAAAAAAAAAAAAAAAAAB/////4AAAAAAAA////8PwAAAAAAAAAAAH//XgAABABAAAAAgAAAAAAAAAAAAf////4AAAAAAAA////wPgAAAAAAAAAAAP//3wAAAAAAAAAAAAAAAAAAAAAAAP////wAAAAAAAA////gPgAAAAAAAAAAAP///wAAAAAAAAAAAAAAAAAAAAAAAP////wAAAAAAAAf//+APgAAAAAAAAAAAf///8AAAAAAAAAAAAAAAAAAAAAAAP////wAAAAAAAAf//+APgEAAAAAAAAAD////+AAIAAAAAAAAAIAAAAAAAAAAP////gAAAAAAAAP//+AfAAAAAAAAAAAf////+AAEAAAAAAAAAAAAAAAAAAAAP////AAAAAAAAAP///AfAAAAAAAAAAA//////AAAAAAAAAAAAAAAAAAAAAAAP///4AAAAAAAAAP//+APAAAAAAAAAAA//////gAAAAAAAAAAAAAAAAAAAAAAf///gAAAAAAAAAH//+AOAAAAAAAAAAB//////wAAAAAAAAAAAAAAAAAAAAAAf//+AAAAAAAAAAH//4AEAAAAAAAAAAA//////4AAAAAAAAAAAAAAAAAAAAAAf//+AAAAAAAAAAH//4AAAAAAAAAAAAB//////4AAAAAAAAAAAAAAAAAAAAAAf///AAAAAAAAAAH//4AAAAAAAAAAAAA//////8AAAAAAAAAAAAAAAAAAAAAAf//+AAAAAAAAAAD//wAAAAAAAAAAAAAf/////8AAAAAAAAAAAAAAAAAAAAAAf//8AAAAAAAAAAB//gAAAAAAAAAAAAAf/////4AAAAAAAAAAAAAAAAAAAAAA///8AAAAAAAAAAB//gAAAAAAAAAAAAAf/////4AAAAAAAAAAAAAAAAAAAAAA///wAAAAAAAAAAA//AAAAAAAAAAAAAAP/////4AAAAAAAAAAAAAAAAAAAAAAf//wAAAAAAAAAAA/+AAAAAAAAAAAAAAP/AP//wAAAAAAAAAAAAAAAAAAAAAA//vgAAAAAAAAAAA/4AAAAAAAAAAAAAAP8AG//gAAAAAAAAAAAAAAAAAAAAAA//3AAAAAAAAAAAAQAAAAAAAAAAAAAAAOAAF//gAAAAAAAAAAAAAAAAAAAAAB//4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//AAABAAAAAAAAAAAAAAAAAAB//4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/AAAAgAAAAAAAAAAAAAAAAAD//4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/AAAAQAAAAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABYAAAAcAAAAAAAAAAAAAAAAAB/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAD/8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAD/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAADQAAAAAAAAAAAAAAAAAD/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAHAAAAAAAAAAAAAAAAAAB/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAOAAAAAAAAAAAAAAAAAAF/gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAH+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4AAAAAAAAAAAAAAAAAAH+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAD/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4AwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/AAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAP4AAAAAAL+HgBj/AAAAAAAAAAAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAAAADf/gAAB//////////AAAAAAAAAAAAAAAAAAAAAAAABoAAAAAAAAAAAAAAAAB////8A////////////mAAAAAAAAAAAAAAAAAAAAAB38AAAAAAAAAAAAAAAGD////4D/////////////4AAAAAAAAAAAAAAAAAAAAAb+AAAAAAAAAAAM/gB//////4//////////////+gAAAAAAAAAAAAAAAAAAAD/8AAAAAAAA7+///////////5////////////////4AAAAAAAAAAAAAAHQABh5+AAAAAAAA//////////////////////////////gAAAAAAAAABgAAAP/+Gl/8AAAAAAAf/////////////////////////////+AAAAAAAAAAiARsAv/////+AAAAAAA//////////////////////////////sAAAAAAAAX////////////wAAAAAAF//////////////////////////////gAAAAAAAX///////////PwAAAAAAf///////////////////////////////gAAAAAD+P///////////8AAAAAAP////////////////////////////////zgAAAAAP///////////fgCAAD8A/////////////////////////////////+AAAAD4B///////////7wwAAD+AB///////////////////////////////+AAAAAAAA////////////wAAA/wAH///////////////////////////////+AAAAAAAP//////////////AAAA/////////////////////////////////+AAAAAAAH//////////////4D/n//////////////////////////////////8AAAAAH//////////////////////////////////////////////////////8A/wAP////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////'), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return (r, c) => { r = Math.min(179, Math.max(0, r)); c = ((c % 360) + 360) % 360; const k = r * 360 + c; return (u[k >> 3] >> (7 - (k & 7))) & 1; }; })();
+  const earthTex = (() => {
+    const TW = 1024, TH = 512, c = document.createElement('canvas'); c.width = TW; c.height = TH;
+    const g = c.getContext('2d'); g.fillStyle = '#061c3a'; g.fillRect(0, 0, TW, TH);
+    const t = new T3.CanvasTexture(c); t.encoding = T3.sRGBEncoding; t.anisotropy = 4;
+    const img = g.createImageData(TW, TH), d = img.data;
+    const ocean = [[6, 28, 58], [16, 58, 96]], forest = [52, 98, 64], grass = [96, 128, 74], desert = [176, 150, 102], ice = [214, 226, 236];
+    const mask = (y, x) => { const fy = y - 0.5, fx = x - 0.5, y0 = Math.floor(fy), x0 = Math.floor(fx), ty = fy - y0, tx = fx - x0;
+      return (LAND(y0, x0) * (1 - tx) + LAND(y0, x0 + 1) * tx) * (1 - ty) + (LAND(y0 + 1, x0) * (1 - tx) + LAND(y0 + 1, x0 + 1) * tx) * ty; };
+    const uniform = (y, x, r) => { const cy = Math.floor(y), cx = Math.floor(x), v = LAND(cy, cx); for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) if (LAND(cy + i, cx + j) !== v) return -1; return v; };
+    const SM = T3.MathUtils.smoothstep;
+    function row(py) {
+      const y = (py + 0.5) / TH * 180, lat = 90 - y, al = Math.abs(lat), ic = SM(al, 60, 72), oi = SM(al, 70, 80);
+      const dz = SM(al, 12, 22) * (1 - SM(al, 32, 40));
+      for (let px = 0; px < TW; px++) {
+        const x = (px + 0.5) / TW * 360, u1 = uniform(y, x, 1);
+        let a;
+        if (u1 >= 0) a = u1;                                   // weit weg von der Küste: kein Glätten nötig
+        else { const wy = y + SN(x * 0.35, y * 0.35, 7.3) * 0.45, wx = x + SN(x * 0.35, y * 0.35, 2.9) * 0.45;   // verwirbelte Küsten statt 1°-Treppen
+          a = SM((mask(wy, wx) * 2 + mask(wy - 0.45, wx) + mask(wy + 0.45, wx) + mask(wy, wx - 0.45) + mask(wy, wx + 0.45)) / 6, 0.4, 0.6); }
+        const n = SN(x * 0.06, y * 0.06, 1.7) * 0.5, k = (py * TW + px) * 4;
+        let r, gg, b;
+        if (a < 1) { const sh = u1 === 0 && uniform(y, x, 2) === 0 ? 0 : 0.7 * SM((mask(y, x - 1.2) + mask(y, x + 1.2) + mask(y - 1.2, x) + mask(y + 1.2, x)) / 4, 0, 0.45);   // Flachwasser an Küsten, weich auslaufend
+          r = ocean[0][0] + (ocean[1][0] - ocean[0][0]) * (sh + n * 0.15); gg = ocean[0][1] + (ocean[1][1] - ocean[0][1]) * (sh + n * 0.15); b = ocean[0][2] + (ocean[1][2] - ocean[0][2]) * (sh + n * 0.15);
+          r += (ice[0] * 0.8 - r) * oi; gg += (ice[1] * 0.8 - gg) * oi; b += (ice[2] * 0.8 - b) * oi; } else { r = gg = b = 0; }
+        if (a > 0) { const wet = 1 - dz * (0.75 + n * 0.5), f = 0.92 + n * 0.16;
+          const L = [0, 1, 2].map(i => { let v = desert[i] + (grass[i] + (forest[i] - grass[i]) * (0.5 + n) - desert[i]) * wet; return (v + (ice[i] - v) * ic) * f; });
+          r += (L[0] - r) * a; gg += (L[1] - gg) * a; b += (L[2] - b) * a; }
+        d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = 255;
+      }
     }
-    geo.setAttribute('color', new T3.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    return geo;
-  }
-  function cerebellum() {
-    const geo = new T3.SphereGeometry(1, 160, 100), pos = geo.attributes.position, col = new Float32Array(pos.count * 3), v = new T3.Vector3(), cc = new T3.Color();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const f = 0.5 + 0.5 * Math.sin(v.y * 70 + SN(v.x * 3, v.y * 3, v.z * 3) * 4);
-      const r = 1 + (f - 0.5) * 0.05;
-      const bi = 1 - 0.18 * Math.exp(-(v.x * v.x) / 0.02);   // Einkerbung in der Mitte
-      pos.setXYZ(i, v.x * 0.5 * r * bi, v.y * 0.27 * r, v.z * 0.34 * r);
-      cc.copy(cS).lerp(cG, 0.25 + f * 0.55); col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
-    }
-    geo.setAttribute('color', new T3.BufferAttribute(col, 3)); geo.computeVertexNormals(); return geo;
-  }
-  const mat = new T3.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.45, emissive: new T3.Color('#3a0d16'), emissiveIntensity: 0.3 });
+    let py = 0;
+    (function chunk() {                                        // in Häppchen rechnen – die Seite bleibt bedienbar
+      const t0 = performance.now(), y0 = py;
+      while (py < TH && performance.now() - t0 < 12) row(py++);
+      g.putImageData(img, 0, 0, 0, y0, TW, py - y0); t.needsUpdate = true;
+      if (py < TH) setTimeout(chunk, 0);
+    })();
+    return t;
+  })();
+  const ll = (lat, lon, r) => { const ph = (lon + 180) / 360 * Math.PI * 2, th = (90 - lat) / 180 * Math.PI; return new T3.Vector3(-Math.cos(ph) * Math.sin(th) * r, Math.cos(th) * r, Math.sin(ph) * Math.sin(th) * r); };
+  const mat = new T3.MeshPhongMaterial({ map: earthTex, shininess: 14, specular: new T3.Color('#0c1622'), emissive: new T3.Color('#02060e'), emissiveIntensity: 1 });
   const B = new T3.Group(); scene.add(B);
-  const hemis = [hemi(-1), hemi(1)];
-  hemis.forEach(g => B.add(new T3.Mesh(g, mat)));
-  const cb = new T3.Mesh(cerebellum(), mat); cb.position.set(0, -0.33, -0.66); cb.rotation.x = 0.25; B.add(cb);
-  const stem = new T3.Mesh(new T3.CylinderGeometry(0.12, 0.08, 0.5, 40), new T3.MeshPhysicalMaterial({ color: new T3.Color('#a3605f').convertSRGBToLinear(), roughness: 0.55, clearcoat: 0.15 }));
-  stem.position.set(0, -0.5, -0.24); stem.rotation.x = 0.38; B.add(stem);
-  // weiche Aura hinter dem Hirn
+  B.add(new T3.Mesh(new T3.SphereGeometry(1, 128, 96), mat));
+  // Längen- und Breitengrade
+  { const v = [], seg = 96;
+    for (let lat = -60; lat <= 60; lat += 30) for (let i = 0; i < seg; i++) v.push(ll(lat, i / seg * 360 - 180, 1.004), ll(lat, (i + 1) / seg * 360 - 180, 1.004));
+    for (let lon = -180; lon < 180; lon += 30) for (let i = 0; i < seg / 2; i++) v.push(ll(-90 + i / (seg / 2) * 180, lon, 1.004), ll(-90 + (i + 1) / (seg / 2) * 180, lon, 1.004));
+    B.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(v), new T3.LineBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.09, depthWrite: false }))); }
+  // Atmosphäre (Fresnel-Leuchten am Rand)
+  const fres = (r, side, pw, k) => new T3.Mesh(new T3.SphereGeometry(r, 96, 64), new T3.ShaderMaterial({ side, transparent: true, depthWrite: false, blending: T3.AdditiveBlending,
+    uniforms: { c: { value: new T3.Color('#58b6ff') } },
+    vertexShader: 'varying vec3 vn;varying vec3 vv;void main(){vn=normalize(normalMatrix*normal);vec4 m=modelViewMatrix*vec4(position,1.);vv=normalize(-m.xyz);gl_Position=projectionMatrix*m;}',
+    fragmentShader: 'uniform vec3 c;varying vec3 vn;varying vec3 vv;void main(){float d=abs(dot(vn,vv));float i=' + (side === T3.BackSide ? 'pow(d,' + pw + ')*' + k : 'pow(1.-d,' + pw + ')*' + k) + ';gl_FragColor=vec4(c*i,i);}' }));
+  scene.add(fres(1.012, T3.FrontSide, '3.0', '0.85'));   // heller Saum am Rand
+  scene.add(fres(1.1, T3.BackSide, '6.0', '0.55'));      // weicher Schein nach aussen
+  // weiche Aura hinter der Kugel
   const auraTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(130,60,210,.5)'); gr.addColorStop(0.38, 'rgba(40,140,255,.16)'); gr.addColorStop(0.68, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return new T3.CanvasTexture(c); })();
+    gr.addColorStop(0, 'rgba(60,120,230,.45)'); gr.addColorStop(0.38, 'rgba(110,60,210,.14)'); gr.addColorStop(0.68, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return new T3.CanvasTexture(c); })();
   const aura = new T3.Sprite(new T3.SpriteMaterial({ map: auraTex, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9 }));
   aura.scale.set(4.2, 3.2, 1); aura.position.set(0, 0, -1.2); scene.add(aura);
-  scene.add(new T3.HemisphereLight('#ffe2dc', '#250c1a', 0.5));
-  const key = new T3.DirectionalLight('#fff0e8', 0.95); key.position.set(2, 3, 3); scene.add(key);
-  const rimA = new T3.PointLight('#3fd2ff', 2.2, 9); rimA.position.set(-3, 1.2, -2.5); scene.add(rimA);
-  const rimB = new T3.PointLight('#ff3fbf', 1.9, 9); rimB.position.set(3, -0.6, -2.5); scene.add(rimB);
+  scene.add(new T3.HemisphereLight('#dbeaff', '#0a1222', 0.55));
+  scene.add(new T3.AmbientLight('#ffffff', 0.18));
+  const key = new T3.DirectionalLight('#fff6ea', 1.05); key.position.set(2.5, 2, 3); scene.add(key);
+  const rimA = new T3.PointLight('#3fd2ff', 1.6, 9); rimA.position.set(-3, 1.2, -2.5); scene.add(rimA);
+  const rimB = new T3.PointLight('#a04dff', 1.3, 9); rimB.position.set(3, -0.6, -2.5); scene.add(rimB);
 
   const haloTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.18, 'rgba(255,255,255,.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new T3.CanvasTexture(c); })();
-  /* Indikator-Knoten auf der Hirnoberfläche – jeder Datenstrom fliesst zu „seinem“ Indikator */
+  /* Indikator-Knoten rund um die Erde verteilt (gleichmässig, Fibonacci-Spirale) – jeder Datenstrom fliesst zu „seinem“ Indikator */
   const TYPE = { t: ['Trades', '#38ffb4'], b: ['Orderbuch', '#36b6ff'], k: ['Kerzen', '#ffb52e'], x: ['Liq · Funding', '#ff40c4'] };
-  const HUBS = [['EMA 20/50/200', 'k', -1, 0.55, 0.62], ['Daily-Trend', 'k', 1, 0.62, 0.55], ['MACD', 'k', -1, 0.25, 0.05], ['RSI 14', 'k', 1, 0.3, -0.05], ['ATR 14', 'k', -1, 0.75, -0.35],
-    ['Struktur · S/R', 'k', 1, 0.72, -0.4], ['Kerzenmuster', 'k', -1, 0.05, -0.62], ['Volumen', 'k', 1, 0.05, 0.75], ['CVD', 't', -1, -0.15, 0.62], ['Orderbuch', 'b', 1, -0.12, -0.7],
-    ['Liquidationen', 'x', -1, -0.38, 0.2], ['Funding', 'x', 1, -0.36, 0.25], ['Fibonacci', 'k', 1, 0.86, 0.05]];
-  const hubs = HUBS.map(([name, type, side, y, z]) => {
-    const x = side * Math.sqrt(Math.max(0.05, 1 - y * y - z * z)) * 0.95;
-    const d = new T3.Vector3(x, y, z).normalize();
-    const b = shape(d.x, d.y, d.z, side), n = b.clone().sub(new T3.Vector3(side * 0.25, 0.12, 0)).normalize();
-    const local = b.addScaledVector(n, 0.06);
+  const HUBS = [['EMA 20/50/200', 'k'], ['Daily-Trend', 'k'], ['MACD', 'k'], ['RSI 14', 'k'], ['ATR 14', 'k'], ['Struktur · S/R', 'k'], ['Kerzenmuster', 'k'],
+    ['Volumen', 'k'], ['CVD', 't'], ['Orderbuch', 'b'], ['Liquidationen', 'x'], ['Funding', 'x'], ['Fibonacci', 'k']];
+  const GA = Math.PI * (3 - Math.sqrt(5));
+  const hubs = HUBS.map(([name, type], i) => {
+    const yy = 0.82 - 1.64 * (i + 0.5) / HUBS.length, lat = Math.asin(yy) * 180 / Math.PI, lon = ((i * GA * 180 / Math.PI) % 360) - 180;
+    const local = ll(lat, lon, 1.035), n = local.clone().normalize();
     const col = new T3.Color(TYPE[type][1]);
-    const core = new T3.Mesh(new T3.SphereGeometry(0.02, 16, 12), new T3.MeshBasicMaterial({ color: col }));
+    const core = new T3.Mesh(new T3.SphereGeometry(0.016, 16, 12), new T3.MeshBasicMaterial({ color: col }));
     core.position.copy(local); B.add(core);
-    const halo = new T3.Sprite(new T3.SpriteMaterial({ map: haloTex, color: col, blending: T3.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
-    halo.position.copy(local); halo.scale.setScalar(0.22); B.add(halo);
+    const stalk = new T3.Line(new T3.BufferGeometry().setFromPoints([n.clone().multiplyScalar(1.0), local]), new T3.LineBasicMaterial({ color: col, transparent: true, opacity: 0.8 })); B.add(stalk);
+    const halo = new T3.Sprite(new T3.SpriteMaterial({ map: haloTex, color: col, blending: T3.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0.7 }));
+    halo.position.copy(local); halo.scale.setScalar(0.13); B.add(halo);
     const el = document.createElement('div'); el.className = 'b3h'; el.style.setProperty('--c', TYPE[type][1]); el.textContent = name; ov.appendChild(el);
     return { name, type, local, n, core, halo, el, col, e: 0, world: new T3.Vector3() };
   });
@@ -1500,7 +1503,7 @@ const brain = (() => {
       p.pos.set(sx * (narrow ? vw * 0.25 : Math.min(vw * 0.36, 2.9)), narrow ? (sy > 0 ? vh * 0.37 : -vh * 0.25) : sy * vh * 0.24, 0.2);
       p.card.copy(p.pos); p.pos.x -= sx * (narrow ? 0 : 0.5); if (narrow) p.pos.y -= sy * 0.32;
     });
-    box.classList.toggle('narrow', narrow);
+    box.classList.toggle('narrow', narrow); hubs.forEach(h => { h.w = 0; });
   }
   new ResizeObserver(layout).observe(box);
 
@@ -1539,17 +1542,20 @@ const brain = (() => {
     if (!RM) spawn(dt);
     if (state && state.evals !== lastEvals) { lastEvals = state.evals; hubs.forEach(h => { h.e = Math.max(h.e, 0.35); }); }
     pulse = Math.max(0, pulse - dt * 1.2);
-    mat.emissive.setRGB(0.23 + flashCol.r * pulse * 0.5, 0.05 + flashCol.g * pulse * 0.5, 0.09 + flashCol.b * pulse * 0.5); mat.emissiveIntensity = 0.3 + pulse * 0.35;
+    mat.emissive.setRGB(0.008 + flashCol.r * pulse * 0.35, 0.02 + flashCol.g * pulse * 0.35, 0.05 + flashCol.b * pulse * 0.35);
     cam.getWorldDirection(camDir);
     // Hubs
     for (const h of hubs) {
       h.world.copy(h.local).applyMatrix4(B.matrixWorld);
       h.e = Math.max(0, h.e - dt * 1.6);
-      h.core.scale.setScalar(1 + h.e * 0.8); h.halo.scale.setScalar(0.2 + h.e * 0.28); h.halo.material.opacity = 0.45 + h.e * 0.55;
+      h.core.scale.setScalar(1 + h.e * 0.8); h.halo.scale.setScalar(0.12 + h.e * 0.14);
       const nW = tmp.copy(h.n).transformDirection(B.matrixWorld), face = -nW.dot(camDir);
+      h.halo.material.opacity = (0.35 + h.e * 0.45) * T3.MathUtils.clamp(face * 4 + 0.2, 0, 1);   // Rückseite: kein Leuchten durch die Erde
       proj.copy(h.world).project(cam);
       const sx = (proj.x * 0.5 + 0.5) * W, sy = (-proj.y * 0.5 + 0.5) * H;
-      h.el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+      if (!h.w) h.w = h.el.offsetWidth;   // Label bleibt im Rahmen (sonst rechts abgeschnitten)
+      const lx = h.w ? Math.min(sx, W - h.w - 14) : sx;
+      h.el.style.transform = `translate(${lx.toFixed(1)}px,${sy.toFixed(1)}px)`;
       h.el.style.opacity = String(T3.MathUtils.clamp(face * 2.2 + 0.15, 0, 1) * (0.55 + h.e * 0.9));
     }
     // Stromlinien

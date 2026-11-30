@@ -1336,7 +1336,7 @@ function alarm(t) {
 
 /* ---------- 3D-Erdkugel: echte Datenströme → Indikatoren rund um die Welt ---------- */
 const brain = (() => {
-  const box = $('brain3d'), cv = $('brainGL'), ov = $('b3o'), foot = $('b3f');
+  const box = $('brain3d'), cv = $('brainGL'), ov = $('b3o'), foot = $('b3f'), foot0 = foot;
   const T3 = window.THREE;
   if (!T3) { box.insertAdjacentHTML('beforeend', '<div class="b3err">3D-Grafik konnte nicht geladen werden (Internet / Browser prüfen). Die Engine läuft trotzdem.</div>'); return { flash() {} }; }
   let R;
@@ -1494,16 +1494,34 @@ const brain = (() => {
   function layout() {
     W = box.clientWidth; H = box.clientHeight; aspect = W / Math.max(1, H);
     R.setSize(W, H, false);
-    cam.aspect = aspect; dist = aspect < 1.1 ? 4.4 / Math.max(0.5, aspect) * 1.2 : aspect < 1.7 ? 5.2 : 4.6;
-    cam.position.set(0, 0.35, dist); cam.lookAt(0, 0.02, 0); cam.updateProjectionMatrix();
-    const vh = 2 * dist * Math.tan(T3.MathUtils.degToRad(16)), vw = vh * aspect;
+    cam.aspect = aspect;
     const narrow = aspect < 1.1;
-    ports.forEach((p, i) => {
-      const sx = i < 2 ? -1 : 1, sy = i % 2 ? -1 : 1;
-      p.pos.set(sx * (narrow ? vw * 0.25 : Math.min(vw * 0.36, 2.9)), narrow ? (sy > 0 ? vh * 0.37 : -vh * 0.25) : sy * vh * 0.24, 0.2);
-      p.card.copy(p.pos); p.pos.x -= sx * (narrow ? 0 : 0.5); if (narrow) p.pos.y -= sy * 0.32;
-    });
     box.classList.toggle('narrow', narrow); hubs.forEach(h => { h.w = 0; });
+    if (!narrow) {
+      dist = aspect < 1.7 ? 5.2 : 4.6;
+      cam.clearViewOffset(); cam.position.set(0, 0.35, dist); cam.lookAt(0, 0.02, 0); cam.updateProjectionMatrix();
+      const vh = 2 * dist * Math.tan(T3.MathUtils.degToRad(16)), vw = vh * aspect;
+      ports.forEach((p, i) => {
+        const sx = i < 2 ? -1 : 1, sy = i % 2 ? -1 : 1;
+        p.pos.set(sx * Math.min(vw * 0.36, 2.9), sy * vh * 0.24, 0.2);
+        p.card.copy(p.pos); p.pos.x -= sx * 0.5;
+      });
+      return;
+    }
+    /* Handy: Karten oben/unten, Kugel genau in der Mitte dazwischen (in Pixeln gerechnet) */
+    const ch = ports[0].el.offsetHeight || 100, foot = Math.max(56, H - (foot0.offsetTop || H - 62) + 6), pad = 14, gap = 8;
+    const top = pad + ch + gap, bot = H - foot - ch - gap, cy = (top + bot) / 2, zone = Math.max(120, bot - top);
+    const vh = 2.3 * H / zone;                                 // Kugel inkl. Schimmer (Ø ≈ 2,3) füllt die freie Zone
+    dist = vh / (2 * Math.tan(T3.MathUtils.degToRad(16)));
+    cam.position.set(0, 0, dist); cam.lookAt(0, 0, 0);
+    cam.setViewOffset(W, H, 0, H / 2 - cy, W, H); cam.updateProjectionMatrix();
+    const at = (px, py, out) => { const v = new T3.Vector3(px / W * 2 - 1, -(py / H) * 2 + 1, 0.5).unproject(cam), d = v.sub(cam.position).normalize(); return out.copy(cam.position).addScaledVector(d, (0.2 - cam.position.z) / d.z); };
+    ports.forEach((p, i) => {
+      const left = i < 2, up = i % 2 === 0, px = W * (left ? 0.27 : 0.73);
+      const cardTop = up ? pad : H - foot - ch;                 // .b3p sitzt mit margin-top −44px
+      at(px, cardTop + 44, p.card);
+      at(px, up ? cardTop + ch : cardTop, p.pos);               // Datenstrom startet an der Kartenkante zur Kugel
+    });
   }
   new ResizeObserver(layout).observe(box);
 
@@ -1613,7 +1631,7 @@ const brain = (() => {
     const tot = Object.values(state.rate || {}).reduce((a, r) => a + r.t + r.b + r.k + r.x, 0);
     foot.innerHTML = `<span class="lg">${Object.values(TYPE).map(([n, c]) => `<i style="--c:${c}"></i>${n}`).join('')}</span><span>${tot} Datenpunkte/s · Latenz ${state.lat} ms<span class="wide"> · Analyse jede Sekunde · ziehen zum Drehen</span></span>`;
   }
-  setInterval(text, 500);
+  let footH = 0; setInterval(() => { text(); if (foot.offsetHeight !== footH) { footH = foot.offsetHeight; layout(); } }, 500);
   layout(); requestAnimationFrame(frame);
   return { flash(s, dir) { pulse = 1; flashCol.set(dir > 0 ? '#22ff7a' : '#ff3048'); ring(dir > 0 ? '#22ff7a' : '#ff3048'); hubs.forEach(h => { h.e = 1; }); } };
 })();

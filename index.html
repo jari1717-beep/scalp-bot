@@ -174,7 +174,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:16</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:42</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -1451,7 +1451,7 @@ function mkTrade(c, T) {
 
 /* ---------- 8. Live-Scan (stündlich, gestaffelt: alle Coins grob → Vorauswahl im Detail) ---------- */
 function alPost(phase) {
-  post('alt', { phase, v: SCV, prog: AL.prog, at: AL.at, next: AL.next, n: AL.n, ex: AL.ex, err: AL.err, res: AL.res, trades: AL.trades, sectors: AL.sectors,
+  post('alt', { phase, v: SCV, prog: AL.prog, at: AL.at, evalAt: AL.evalAt || 0, next: AL.next, n: AL.n, ex: AL.ex, err: AL.err, res: AL.res, trades: AL.trades, sectors: AL.sectors,
     btc: AL.btc ? { regime: AL.btc.regime, warn: AL.btc.warn, alarm: AL.btc.alarm, r24: AL.btc.r24, breadth: AL.btc.breadth } : null,
     log: AL.log.slice(-20), ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, cfg: SCC, fee: CFG.fee });
 }
@@ -1479,7 +1479,8 @@ async function alScan() {
       } catch (e) { alLog(s + ': ' + e.message); }
     }
     AL.n = rows.length; AL.ex = ex;
-    const btc = btcCtx(prep(bdC, b4C), bdC.length - 1, b4C.length - 1, btcP, rows.map(r => AL.ret[r.s]));
+    const bI = prep(bdC, b4C), btc = btcCtx(bI, bdC.length - 1, b4C.length - 1, btcP, rows.map(r => AL.ret[r.s]));
+    AL.bD = { I: bI, iD: bdC.length - 1, i4: b4C.length - 1, alts: rows.map(r => AL.ret[r.s]) };
     btc.breadth = rows.length ? rows.filter(r => r.aboveE50).length / rows.length : 0.5; AL.btc = btc; AL.ret.BTCUSDT = btc.ret;
     const ctx = { btc, m7: median(rows.map(r => r.r7)), breadth: btc.breadth };
     AL.sectors = rotation(rows);
@@ -1495,28 +1496,51 @@ async function alScan() {
       r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
       if (r.ob && r.h1 && r.h1.length > 40) r.ob.absorb = absorption(closed(r.h1, TFS.e, now()));
     }
-    const T2 = now(), cand = [];
-    for (const r of short) {
-      const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > 120000, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
-      const V = { d: r.d, h4: r.h4, iD: r.d.length - 1, i4: r.h4.length - 1, I: r.I, P, h1: h1c, fund: r.fund, oi: r.oi, ls: r.ls, liq: r.liq, ob: r.ob };
-      const Lm = modules(V, 1, ctx), Sm = modules(V, -1, ctx), R = Lm.score >= Sm.score ? Lm : Sm, other = R === Lm ? Sm : Lm;
-      const su = stale ? { note: 'Kurs veraltet (> 2 min)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, r.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
-      cand.push(candidate(r, R, other, su, btc, P));
-    }
-    const gOrd = { 'A+': 0, 'A': 1, 'B': 2, '–': 3 };
-    cand.sort((a, b) => gOrd[a.grade] - gOrd[b.grade] || b.score - a.score);
-    AL.res = cand.slice(0, SCC.top).map((c, k) => Object.assign(c, { rank: k + 1 }));
-    const Tn = Date.now();                                    // Papier-Trades: nur Stufe A/A+, nach Risiko-Prüfung
-    for (const c of AL.res) {
-      if (c.grade !== 'A' && c.grade !== 'A+') continue;
-      const last = AL.trades.filter(t => t.sym === c.sym).sort((a, b) => b.t - a.t)[0];
-      if (last && (last.st === 'aktiv' || (last.ct || 0) + 86400000 > Tn)) { c.skip = 'Coin schon gehandelt (24 h Pause)'; continue; }
-      const why = riskCheck(c, AL.trades.filter(t => t.st === 'aktiv'), s => AL.ret[s], btc.ret, SCC); if (why) { c.skip = 'Risiko: ' + why; continue; }
-      const t = mkTrade(c, Tn); if (t) { AL.trades.push(t); c.opened = t.id; }
-    }
+    AL.short = short; AL.ctx = ctx;
+    alEval();
     AL.at = Date.now(); AL.prog = null;
   } catch (e) { AL.err = e.message; AL.prog = null; alLog('Scan-Fehler: ' + e.message); }
   finally { AL.busy = false; AL.next = Math.floor(Date.now() / 3600000) * 3600000 + 3600000 + 40000; alPost('done'); }
+}
+/* Bewertung der Vorauswahl mit Live-Kurs: Setup, Stufe, Warnungen, Papier-Trades. Läuft nach dem Scan und danach alle 30 s. */
+function alEval() {
+  const short = AL.short, ctx = AL.ctx, btc = ctx.btc, T2 = now(), cand = [];
+  for (const r of short) {
+    const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > 120000, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
+    r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
+    const V = { d: r.d, h4: r.h4, iD: r.d.length - 1, i4: r.h4.length - 1, I: r.I, P, h1: h1c, fund: (AL.prem[r.s] || {}).f != null ? AL.prem[r.s].f : r.fund, oi: r.oi, ls: r.ls, liq: r.liq, ob: r.ob };
+    const Lm = modules(V, 1, ctx), Sm = modules(V, -1, ctx), R = Lm.score >= Sm.score ? Lm : Sm, other = R === Lm ? Sm : Lm;
+    const su = stale ? { note: 'Kurs veraltet (> 2 min)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, V.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
+    cand.push(candidate(r, R, other, su, btc, P));
+  }
+  const gOrd = { 'A+': 0, 'A': 1, 'B': 2, '–': 3 };
+  cand.sort((a, b) => gOrd[a.grade] - gOrd[b.grade] || b.score - a.score);
+  AL.res = cand.slice(0, SCC.top).map((c, k) => Object.assign(c, { rank: k + 1 }));
+  const Tn = Date.now();                                    // Papier-Trades: nur Stufe A/A+, nach Risiko-Prüfung, je Coin nur einmal
+  for (const c of AL.res) {
+    if (c.grade !== 'A' && c.grade !== 'A+') continue;
+    const last = AL.trades.filter(t => t.sym === c.sym).sort((a, b) => b.t - a.t)[0];
+    if (last && (last.st === 'aktiv' || (last.ct || 0) + 86400000 > Tn)) { c.skip = 'Coin schon gehandelt (24 h Pause)'; continue; }
+    const why = riskCheck(c, AL.trades.filter(t => t.st === 'aktiv'), s => AL.ret[s], btc.ret, SCC); if (why) { c.skip = 'Risiko: ' + why; continue; }
+    const t = mkTrade(c, Tn); if (t) { AL.trades.push(t); c.opened = t.id; alLog('Papier-Trade ' + (c.dir > 0 ? 'Long ' : 'Short ') + c.sym + ' (' + c.grade + ', ' + c.su.setup + ')'); }
+  }
+  AL.evalAt = Date.now();
+}
+let alQBusy = false;
+async function alQuick() {                                    // alle 30 s: Vorauswahl mit Live-Kurs neu bewerten; bei 1H-Schluss 1H-Kerzen nachladen
+  if (AL.busy || alQBusy || !AL.short || !AL.short.length) return; alQBusy = true;
+  try {
+    const T = now(), lastClosed = Math.floor(T / TFS.e) * TFS.e - TFS.e;
+    for (const r of AL.short) {
+      const c1 = r.h1 ? closed(r.h1, TFS.e, T) : null;
+      if (!c1 || !c1.length || c1[c1.length - 1].t !== lastClosed) { try { r.h1 = await alK(r.s, '1h', 300); await sleep(alGap); } catch (e) {} }
+    }
+    if (AL.bD && AL.tick.BTCUSDT && Date.now() - AL.tick.BTCUSDT.t < 120000) {   // BTC-Frühwarnung mit Live-Kurs
+      const b = btcCtx(AL.bD.I, AL.bD.iD, AL.bD.i4, AL.tick.BTCUSDT.p, AL.bD.alts); b.breadth = AL.ctx.btc.breadth; AL.ctx.btc = b; AL.btc = b;
+    }
+    alEval(); alPost('quick');
+  } catch (e) { alLog('Schnellprüfung: ' + e.message); }
+  finally { alQBusy = false; }
 }
 function candidate(r, R, other, su, btc, P) {
   const G = grade(R, su, btc.alarm), rc = AL.ret[r.s];
@@ -1658,7 +1682,7 @@ onmessage = e => {
     AL.started = true;
     if (m.cfg) SCC = Object.assign({}, SCD, m.cfg);
     AL.trades = (Array.isArray(m.trades) ? m.trades : []).filter(t => t && t.id && t.sym && t.d > 0 && t.fee != null);
-    alWs(); alScan(); setInterval(alLoop, 60000); setInterval(alFast, 5000);
+    alWs(); alScan(); setInterval(alLoop, 60000); setInterval(alFast, 5000); setInterval(alQuick, 30000);
   } else if (m.type === 'altcfg' && m.cfg) {
     SCC = Object.assign({}, SCD, m.cfg); alLog('Einstellungen geändert – neuer Scan'); if (!AL.busy) { AL.next = 0; alScan(); } else AL.next = 0;
   } else if (m.type === 'altbt') {
@@ -2428,7 +2452,7 @@ renderActive(Date.now()); renderLog();
     $('nAlt').textContent = m.n || '–';
     $('altSum').innerHTML = busy ? `scannt ${Math.min(m.prog.i + 1, m.prog.n)}/${m.prog.n} · ${esc(m.prog.st)} · ${esc(nm(m.prog.s))}`
       : m.err ? `<span style="color:var(--r)">Fehler: ${esc(m.err)}</span> · neuer Versuch ${m.next ? hm(m.next) : ''}`
-      : m.at ? `${m.n} Coins · Scan ${hm(m.at)} · nächster ${hm(m.next)} · ${m.ws ? 'Live-Kurse' : 'Kurse jede Minute'}` : 'startet …';
+      : m.at ? `${m.n} Coins · Scan ${hm(m.at)} · Setups geprüft ${hm(m.evalAt || m.at, true)} (alle 30 s) · ${m.ws ? 'Live-Kurse' : 'Kurse jede Minute'}` : 'startet …';
     if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#alt input, #alt select')) return;   // Eingabe nicht überschreiben
     const bar = busy ? `<div class="altp"><u style="width:${(Math.min(m.prog.i + 1, m.prog.n) / Math.max(1, m.prog.n) * 100).toFixed(0)}%"></u></div>` : '';
     const b = m.btc, top = b ? `<div class="atop"><div class="abtc ${b.alarm >= 2 ? 'al2' : b.alarm ? 'al1' : ''}"><b>BTC-Frühwarnung</b> · Regime ${esc(b.regime)} · 24 h ${pc(b.r24)} · Marktbreite ${Math.round(b.breadth * 100)} % über EMA 50 ${b.warn.length ? '<br>' + b.warn.map(esc).join('<br>') : '<br>keine Warnung'}</div>

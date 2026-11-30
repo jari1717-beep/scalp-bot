@@ -174,7 +174,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:54</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 15:21</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -194,7 +194,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
   </section>
 
   <section>
-    <h2>Trades · letzte 7 Tage <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
+    <h2>Trades · letzte 60 Tage <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
     <div class="logwrap" id="log"></div>
   </section>
 
@@ -864,7 +864,7 @@ function result(t, px, why) {
 /* ---------- Takt ---------- */
 function tick() {
   const T = now(), mid = new Date(); mid.setHours(0, 0, 0, 0);
-  trades = trades.filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 7 * 86400000);   // Swing: offene Trades immer, sonst letzte 7 Tage
+  trades = trades.filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 60 * 86400000);   // offene Trades immer, sonst letzte 60 Tage
   for (const s of SYMS) {
     const X = S[s]; if (!X.ok) continue;
     while (X.tr.length && X.tr[0].t < T - 2 * TFS.m) X.tr.shift();   // max. 120 Blöcke (2 h)
@@ -1876,12 +1876,13 @@ function stats(list, key) {
     aw: w.length ? gw / w.length : 0, al: l.length ? -gl / l.length : 0, pf: gl ? gw / gl : w.length ? Infinity : 0, dd, fees: done.reduce((a, t) => a + (t.cost || 0), 0) };
 }
 function renderLog() {
-  const list = trades.slice().sort((a, b) => b.t - a.t);
+  const lim = Date.now() - 60 * 86400000, ids = new Set(trades.map(t => t.id));   // letzte 60 Tage: Live-Liste + archivierte Trades aus der Langzeit-Statistik
+  const list = trades.concat(hist.filter(t => t.t >= lim && !ids.has(t.id))).sort((a, b) => b.t - a.t);
   $('nLog').textContent = list.length;
   const st = stats(list, 're');
   $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total ab Entry netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
   let html = '';
-  if (!list.length) html = '<div class="nolog">Noch keine Trades in den letzten 7 Tagen.</div>';
+  if (!list.length) html = '<div class="nolog">Noch keine Trades in den letzten 60 Tagen.</div>';
   else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Strategie</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Ergebnis ab Entry</th></tr></thead><tbody>${list.map(t => {
     const s = t.sym, L = t.dir > 0, open = t.st === 'aktiv' || t.st === 'warte';
     const live = livePnl(t, null).r;
@@ -2397,7 +2398,7 @@ W.onmessage = e => {
   }
 };
 W.onerror = e => { $('stx').textContent = 'Engine-Fehler: ' + (e.message || 'unbekannt'); };
-W.postMessage({ type: 'start', trades: (saved.list || []).filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 7 * 86400000) });   // offene Swing-Trades überleben Mitternacht
+W.postMessage({ type: 'start', trades: (saved.list || []).filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 60 * 86400000) });   // offene Trades und die letzten 60 Tage überleben einen Neustart
 renderActive(Date.now()); renderLog();
 
 /* ---------- Altcoin Intelligence Scanner: eigener Hintergrund-Worker (Engine-Regeln + Scanner) ---------- */

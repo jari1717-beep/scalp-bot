@@ -174,7 +174,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:13</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 30.11. 11:16</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -2364,7 +2364,7 @@ renderActive(Date.now()); renderLog();
 
 /* ---------- Altcoin Intelligence Scanner: eigener Hintergrund-Worker (Engine-Regeln + Scanner) ---------- */
 (() => {
-  let A = null, AW, BT = null, open = new Set(), fdir = 0;
+  let A = null, AW, BT = null, open = new Set(), fdir = 0, abD = 365, abC = 30;   // Backtest-Auswahl bleibt erhalten
   const fpx = (p, tk) => { if (p == null || !isFinite(p)) return '–'; const d = tk > 0 ? Math.min(8, Math.max(0, Math.round(-Math.log10(tk)))) : p >= 1000 ? 1 : p >= 100 ? 2 : p >= 1 ? 4 : p >= 0.01 ? 6 : 8; return (+p).toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d }); };
   const pc = (x, d = 1) => x == null || !isFinite(x) ? '–' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + ' %';
   const mio = v => (v / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 0 }) + ' Mio';
@@ -2469,8 +2469,9 @@ renderActive(Date.now()); renderLog();
   }
   function renderBt() {
     const el = $('altBt'); if (!el) return;
-    const form = `<div class="btact"><label>Zeitraum <select id="abDays"><option value="180">180 Tage</option><option value="365" selected>365 Tage</option><option value="730">730 Tage</option></select></label>
-      <label>Coins <select id="abCoins"><option value="20">Top 20</option><option value="30" selected>Top 30</option><option value="50">Top 50</option></select></label>
+    const opt = (v, cur, t) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
+    const form = `<div class="btact"><label>Zeitraum <select id="abDays">${opt(180, abD, '180 Tage')}${opt(365, abD, '365 Tage')}${opt(730, abD, '730 Tage')}</select></label>
+      <label>Coins <select id="abCoins">${opt(20, abC, 'Top 20')}${opt(30, abC, 'Top 30')}${opt(50, abC, 'Top 50')}</select></label>
       <button class="snd" id="abGo">Backtest starten</button>${BT && BT.prog && !BT.res ? '<button class="snd" id="abStop">Abbrechen</button>' : ''}</div>
       <p class="note">Gleiche Module und Handbuch-Regeln wie live, chronologisch Stunde für Stunde, Gebühren, Slippage 0,06 %, echtes historisches Funding. Nicht verfügbar: Open Interest, Long/Short-Ratio, Liquidationen, Orderbuch (Score wird auf die übrigen Module skaliert). <b>Survivorship-Bias:</b> Binance liefert nur heute gelistete Coins – gelöschte Verlierer fehlen, die Ergebnisse sind eher zu gut.</p>`;
     let body = '';
@@ -2481,7 +2482,7 @@ renderActive(Date.now()); renderLog();
       const v = R.all, tst = R.seg.Test, ok = tst && tst.n >= 30 && tst.exp > 0 && R.robust && R.robust.pNeg < 0.1;
       const verdict = !tst || tst.n < 30 ? ['mid', `Zu wenig Trades im Testabschnitt (${tst ? tst.n : 0}). Mehr Coins oder längeren Zeitraum wählen.`] : ok ? ['ok', `Positiv auch im ungesehenen Testabschnitt (${sign(tst.exp)} R, PF ${pfx(tst.pf)}). Wegen Survivorship-Bias trotzdem nur Kandidat für die Papier-Phase.`] : tst.exp > 0 ? ['mid', `Im Test leicht positiv (${sign(tst.exp)} R), statistisch nicht abgesichert.`] : ['bad', `Kein Vorteil nach Kosten: Test ${sign(tst.exp)} R, PF ${pfx(tst.pf)}.`];
       const mv = Object.entries(R.modVal).map(([k, x]) => `<tr><td>${k} · ${esc(x.name)}</td><td>${x.hi.n}</td><td class="${x.hi.exp > 0 ? 'pos' : 'neg'}">${x.hi.n ? sign(x.hi.exp) + ' R' : '–'}</td><td>${x.lo.n}</td><td class="${x.lo.exp > 0 ? 'pos' : 'neg'}">${x.lo.n ? sign(x.lo.exp) + ' R' : '–'}</td><td>${x.hi.n >= 20 && x.lo.n >= 20 ? (x.hi.exp - x.lo.exp > 0.05 ? 'bringt etwas' : x.hi.exp - x.lo.exp < -0.05 ? '<b class="neg">schadet</b>' : 'kein Mehrwert') : 'zu wenig Daten'}</td></tr>`).join('');
-      body = `<div class="btv ${verdict[0]}"><b>Scanner (A/A+ mit Risiko-Regeln):</b> ${verdict[1]}</div>
+      body = `<p class="note">Gerechnet: ${R.days} Tage · ${R.coins.length} Coins · ${new Date(R.startT).toLocaleDateString('de-CH')} – ${new Date(R.endT).toLocaleDateString('de-CH')}</p><div class="btv ${verdict[0]}"><b>Scanner (A/A+ mit Risiko-Regeln):</b> ${verdict[1]}</div>
         <div class="kpi"><span>Trades <b>${v.n}</b></span><span>Verpasst <b>${v.miss}</b></span><span>Treffer <b>${Math.round(v.wr * 100)} %</b></span><span>Erwartung <b>${sign(v.exp)} R</b></span><span>PF <b>${pfx(v.pf)}</b></span><span>Ø Gewinn <b>${sign(v.aw)} R</b></span><span>Ø Verlust <b>${sign(v.al)} R</b></span><span>Max. DD <b>${v.dd.toFixed(1)} R</b></span><span>TP1 / TP2 / TP3 <b>${Math.round(v.tp1 * 100)} / ${Math.round(v.tp2 * 100)} / ${Math.round(v.tp3 * 100)} %</b></span><span>Funding <b>${sign(-v.fund)} R</b></span><span>Sharpe <b>${(v.sharpe || 0).toFixed(2)}</b></span><span>Sortino <b>${(v.sortino || 0).toFixed(2)}</b></span><span>Recovery-Faktor <b>${(v.rf || 0).toFixed(2)}</b></span><span>t-Wert <b>${v.t.toFixed(2)}</b></span></div>
         ${tab('Training / Validierung / Test (60/20/20)', R.seg, ['Training', 'Validierung', 'Test'])}${tab('Walk-Forward: je Quartal (feste Regeln)', R.q, Object.keys(R.q).sort())}
         ${tab('Nach Stufe', R.grade, ['A+', 'A'])}${tab('Nach Score', R.score, ['70–79', '80–89', '90–100'])}${tab('Long / Short', R.dir, ['Long', 'Short'])}${tab('Nach BTC-Regime', R.regime, ['Bull', 'Seitwärts', 'Bär'])}
@@ -2491,7 +2492,9 @@ renderActive(Date.now()); renderLog();
         <div class="btact"><button class="snd" id="abCopy">Ergebnis kopieren</button><span class="note" id="abCopied"></span></div>`;
     }
     el.innerHTML = form + body;
-    $('abGo').onclick = () => { BT = { prog: { phase: 'load', s: '…', i: 0, n: 1, p: 0 } }; renderBt(); AW.postMessage({ type: 'altbt', days: +$('abDays').value, coins: +$('abCoins').value }); };
+    $('abDays').onchange = e => { abD = +e.target.value; }; $('abCoins').onchange = e => { abC = +e.target.value; };
+    $('abGo').onclick = () => { abD = +$('abDays').value; abC = +$('abCoins').value;   // zuerst Auswahl lesen, dann neu zeichnen
+      BT = { prog: { phase: 'load', s: '…', i: 0, n: 1, p: 0 } }; renderBt(); AW.postMessage({ type: 'altbt', days: abD, coins: abC }); };
     if ($('abStop')) $('abStop').onclick = () => AW.postMessage({ type: 'altbtstop' });
     if ($('abCopy')) $('abCopy').onclick = () => { const R = BT.res, L = (k, x) => `${k} | ${x.n} | ${Math.round(x.wr * 100)}% | ${sign(x.exp)} | ${pfx(x.pf)} | TP1 ${Math.round(x.tp1 * 100)}% | t ${x.t.toFixed(2)}`;
       const lines = [`Scanner-Backtest ${R.v} · ${R.days} Tage · ${R.coins.length} Coins`, 'Gruppe | Trades | Treffer | Erwartung R | PF | TP1 | t', L('Alle', R.all)]

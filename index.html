@@ -146,6 +146,21 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 @media(max-width:900px){.grid4{grid-template-columns:minmax(0,1fr)}.chart{height:280px}.brainbox{height:560px}}
 @media(max-width:560px){.bar{gap:10px}.brand small{display:none}.brainbox{height:620px}}
 @media(prefers-reduced-motion:reduce){.card.new,.dot.live{animation:none}}
+.altg{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ac{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ac.su{border-color:rgba(34,197,94,.45);box-shadow:0 0 0 1px rgba(34,197,94,.15) inset}
+.ac .hd{display:flex;align-items:baseline;gap:8px}.ac .rk{color:var(--mut);font-size:12px;font-weight:700}.ac .cn{font-weight:800;font-size:16px}
+.ac .px{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}.ac .ch{font-size:12px;font-weight:700}
+.ac .sc{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut)}.ac .sc i{flex:1;height:6px;border-radius:6px;background:var(--panel2);overflow:hidden}.ac .sc u{display:block;height:100%;background:linear-gradient(90deg,#f5c84c,#22c55e)}
+.ac .sc b{color:var(--ink);font-size:13px}
+.ac .kv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut)}.ac .kv b{color:var(--ink);font-weight:600}
+.ac .ws{display:flex;flex-wrap:wrap;gap:5px}.ac .ws span{font-size:11.5px;background:var(--panel2);border-radius:6px;padding:2px 7px;color:#cfd8d3}
+.ac .en{font-size:12.5px;border-top:1px solid var(--line);padding-top:8px;color:var(--mut)}.ac .en b{color:var(--ink)}
+.ac .en .lg{color:var(--g);font-weight:800}.ac .en .tp{color:var(--g)}.ac .en .sl{color:var(--r)}
+.ac .new{font-size:11px;font-weight:800;color:#06140b;background:var(--g);border-radius:6px;padding:1px 6px}
+.altp{margin-top:6px;height:4px;border-radius:4px;background:var(--panel2);overflow:hidden}.altp u{display:block;height:100%;background:var(--g);transition:width .4s}
+.altst{margin-top:14px}.altst table{width:100%;border-collapse:collapse;font-size:12.5px}.altst th,.altst td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}.altst th:first-child,.altst td:first-child,.altst td:nth-child(2),.altst th:nth-child(2){text-align:left}
+.altst .scroll{overflow-x:auto}.altst tr.rw td{background:rgba(34,197,94,.07)}.altst tr.rl td{background:rgba(240,70,70,.07)}
 </style>
 </head>
 <body>
@@ -172,6 +187,11 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
   <section>
     <h2>Trades · letzte 7 Tage <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
     <div class="logwrap" id="log"></div>
+  </section>
+
+  <section>
+    <h2>Altcoin-Scanner <span class="n" id="nAlt">–</span><span class="sum" id="altSum">startet …</span></h2>
+    <div id="alt"></div>
   </section>
 
   <section>
@@ -1065,6 +1085,175 @@ async function backtest(m) {
   post('bt', { phase: 'done', res: out });
 }
 </script>
+<script id="scanner" type="text/plain">
+/* ===================== ALTCOIN-SCANNER =====================
+   Eigener Worker: Engine-Code + dieser Teil. Nutzt dieselben Handbuch-Regeln (analyse, score, stopDist, result).
+   Ablauf: alle USDT-Perpetuals von Binance Futures → Mindestumsatz → stündlich Kerzen 1H/4H/1D je Coin (gedrosselt)
+   → Potenzial-Score (Merkmale grosser Bewegungen) → Top-Kandidaten → Handbuch-Setup mit Entry/SL/TP → Papier-Statistik.
+   Nur Long (grosse Aufwärtsbewegungen). Kein Coin ist eine Prognose – Kandidaten, keine sicheren Gewinner. */
+const SC = { minVol: 20e6, liqVol: 50e6, top: 10, oiTop: 20, maxOpen: 5, coolMs: 24 * 3600000, gap: 120, tickMs: 60000 };
+const SC_EXCL = new Set(SYMS.concat(['USDCUSDT', 'FDUSDUSDT', 'TUSDUSDT', 'BUSDUSDT', 'DAIUSDT', 'USDPUSDT', 'USDEUSDT', 'EURUSDT', 'BTCDOMUSDT', 'DEFIUSDT', 'PAXGUSDT']));
+let scInfoAt = 0, scSyms = [], scTicker = {}, scFund = {}, scRes = [], scAt = 0, scNext = 0, scBusy = false, scErr = '', scProg = null, scN = 0, scAlt = [], scStarted = false;
+
+async function scJ(u) {                                    // gedrosselt + Pause bei Binance-Limit
+  for (let a = 0; ; a++) {
+    try { return await j(u); }
+    catch (e) {
+      if (a >= 3) throw e;
+      await sleep(/429/.test(e.message) ? 60000 : /418/.test(e.message) ? 120000 : 1500 * (a + 1));
+    }
+  }
+}
+async function scInfo() {
+  if (Date.now() - scInfoAt < 6 * 3600000 && scSyms.length) return;
+  const x = await scJ('/fapi/v1/exchangeInfo');
+  scSyms = x.symbols.filter(s => s.contractType === 'PERPETUAL' && s.quoteAsset === 'USDT' && s.status === 'TRADING' && !SC_EXCL.has(s.symbol) &&
+    (!s.underlyingType || s.underlyingType === 'COIN')).map(s => ({ s: s.symbol, tick: +((s.filters || []).find(f => f.filterType === 'PRICE_FILTER') || {}).tickSize || 0 }));
+  scInfoAt = Date.now();
+}
+async function scTick() {                                  // alle 24h-Ticker in einer Abfrage (Gewicht 40)
+  const a = await scJ('/fapi/v1/ticker/24hr'), T = Date.now();
+  for (const x of a) { const p = +x.lastPrice, v = +x.quoteVolume; if (fin(p) && p > 0 && fin(v)) scTicker[x.symbol] = { p, ch: +x.priceChangePercent / 100, v, t: T }; }
+}
+async function scFunding() { try { for (const x of await scJ('/fapi/v1/premiumIndex')) scFund[x.symbol] = +x.lastFundingRate || 0; } catch (e) {} }
+const scK = async (s, i, n) => (await scJ(`/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(pk).filter(validK);
+
+/* Merkmale grosser Bewegungen → Potenzial-Score 0–100 (Punkte, keine Wahrscheinlichkeit) */
+function scFeatures(d, h4, P, btcC, btcP, v24q, fund) {
+  const L = d.length - 1, why = []; let pts = 0;
+  const cl = d.map(k => k.c), ret = n => L >= n ? P / cl[L - n + 1] - 1 : 0;   // seit Schluss vor n Tagen (inkl. laufendem Tag)
+  const bL = btcC.length - 1, bret = n => bL >= n ? btcP / btcC[bL - n + 1].c - 1 : 0;   // BTC genauso: aktueller Kurs gegen Tagesschluss vor n Tagen
+  const rs7 = ret(7) - bret(7), rs3 = ret(3) - bret(3);
+  const pRS = 15 * clamp(rs7 / 0.15, 0, 1); pts += pRS; if (rs7 > 0.05) why.push('stärker als BTC +' + Math.round(rs7 * 100) + ' % (7 T)');
+  const v24 = h4.slice(-6).reduce((s, k) => s + k.v, 0), base = d.slice(Math.max(0, L - 21), L).map(k => k.v), vAvg = base.length ? base.reduce((s, x) => s + x, 0) / base.length : 0;
+  const vr = vAvg ? v24 / vAvg : 0, pV = 15 * clamp((vr - 1.2) / 1.3, 0, 1); pts += pV; if (vr >= 1.8) why.push('Volumen ' + vr.toFixed(1) + '×');
+  let pB = 0;
+  if (L >= 40) {
+    const hi30 = Math.max(...d.slice(L - 33, L - 2).map(k => k.h));
+    const brk = P > hi30 || d.slice(L - 2, L + 1).some(k => k.c > hi30);
+    if (brk) { pB = 15; why.push('Ausbruch 30-Tage-Hoch');
+      const bb = boll(cl, 20, 2), w = bb.w.slice(Math.max(20, L - 120), L - 3).filter(x => x != null), wNow = bb.w[L - 4];
+      if (w.length > 20 && w.filter(x => x < wNow).length / w.length < 0.3) { pB += 5; why.push('nach enger Range'); } }
+  }
+  if (!pB && h4.length > 70) { const hi = Math.max(...h4.slice(-61, -1).map(k => k.h)); if (P > hi) { pB = 10; why.push('Ausbruch 10-Tage-Hoch (4H)'); } }
+  pts += pB;
+  let pT = 0; const e50d = ema(cl, 50), c4 = h4.map(k => k.c), e20 = ema(c4, 20), e50 = ema(c4, 50), L4 = c4.length - 1;
+  if (L >= 55 && P > e50d[L] && e50d[L] > e50d[L - 5]) { pT += 10; why.push('Daily-Aufwärtstrend'); }
+  if (e20[L4] > e50[L4] && P > e50[L4]) pT += 5;
+  if (structure(pivots(h4, 3, h4.length - 90), 1)) { pT += 5; why.push('4H Higher Highs/Lows'); }
+  pts += pT;
+  let pF = 0; if (fund <= 0.0005) pF = 5; else if (fund > 0.001) { pF = -10; why.push('Funding überhitzt'); } pts += pF;
+  const r = rsi(cl, 14), rd = r[L]; let pR = 0; if (fin(rd)) { if (rd < 80) pR = 5; else if (rd > 85) { pR = -10; why.push('RSI ' + Math.round(rd) + ' überkauft'); } } pts += pR;
+  const pL = v24q >= SC.liqVol ? 5 : 0; pts += pL;
+  return { pts, why, rs7, rs3, vr, brk: pB > 0, rsi: rd, ret7: ret(7) };
+}
+const scScore = raw => Math.round(clamp(raw / 95 * 100, 0, 100));
+async function scOI(s) {                                   // Open Interest (Wert) Veränderung 24 h
+  try { const a = await scJ(`/futures/data/openInterestHist?symbol=${s}&period=4h&limit=7`); if (a.length < 7) return null;
+    const v0 = +a[0].sumOpenInterestValue, v1 = +a[a.length - 1].sumOpenInterestValue; return v0 > 0 ? v1 / v0 - 1 : null; } catch (e) { return null; }
+}
+/* Handbuch-Setup mit denselben Funktionen wie BTC/ETH: analyse → score → stopDist */
+function scSetup(sym, h1, h4, d, P, fund, T) {
+  const lastClosed = Math.floor(T / TFS.e) * TFS.e - TFS.e;
+  const c1 = closed(h1, TFS.e, T);
+  if (!c1.length || c1[c1.length - 1].t !== lastClosed) return { note: 'Daten nicht aktuell' };
+  if (d.length < 60) return { note: 'zu jung für Setup (< 60 Tage)' };
+  const X = { sym, c: { e: h1, m: h4, t: d }, price: P, tr: [], liq: [], imb: 0, fund };
+  const A = analyse(X, T); if (!A) return { note: 'zu wenig Kerzen' };
+  const r = score(A, 1);
+  if (!r.setup || r.sc < CFG.threshold) return { note: 'kein Einstieg (Handbuch-Score ' + r.sc + ')', hsc: r.sc };
+  const dd = stopDist(A, P, 1, 'core');
+  if (dd === null) return { note: 'Stop zu weit oder zu eng', hsc: r.sc };
+  return { setup: r.setup, hsc: r.sc, d: dd, entry: P, sl: P - dd, tp: [1, 2, 3].map(k => P + k * dd), hwhy: r.why.slice(0, 5) };
+}
+function scPost(phase) {
+  post('alt', { phase, prog: scProg, at: scAt, next: scNext, n: scN, err: scErr, res: scRes, trades: scAlt,
+    cfg: { minVol: SC.minVol, top: SC.top, maxOpen: SC.maxOpen, fee: CFG.fee, slip: CFG.slip } });
+}
+async function scScan() {
+  if (scBusy) return; scBusy = true; scErr = '';
+  try {
+    await syncTime(); await scInfo(); await scTick(); await scFunding();
+    const T = now(), list = scSyms.filter(x => scTicker[x.s] && scTicker[x.s].v >= SC.minVol).sort((a, b) => scTicker[b.s].v - scTicker[a.s].v);
+    scN = list.length;
+    const btcD = await scK('BTCUSDT', '1d', 30), btcC = closed(btcD, TFS.t, T), btcP = scTicker.BTCUSDT ? scTicker.BTCUSDT.p : btcD[btcD.length - 1].c;
+    const rows = [];
+    for (let i = 0; i < list.length; i++) {
+      const { s, tick } = list[i]; scProg = { i, n: list.length, s }; if (i % 5 === 0) scPost('scan');
+      try {
+        const d = await scK(s, '1d', 250); await sleep(SC.gap);
+        const h4 = await scK(s, '4h', 250); await sleep(SC.gap);
+        const tk = scTicker[s], P = tk.p, fund = scFund[s] || 0;
+        const dC = closed(d, TFS.t, T), h4C = closed(h4, TFS.m, T);
+        if (dC.length < 25 || h4C.length < 70) continue;
+        const f = scFeatures(dC, h4C, P, btcC, btcP, tk.v, fund);
+        rows.push({ s, tick, P, ch: tk.ch, v: tk.v, fund, f, raw: f.pts, d: dC, h4: h4C });
+      } catch (e) { /* einzelner Coin fehlerhaft → überspringen */ }
+    }
+    rows.sort((a, b) => b.raw - a.raw);
+    const short = rows.slice(0, SC.oiTop);
+    for (const r of short) {                               // nur für die Vorauswahl: Open Interest + 1H-Kerzen + Handbuch-Setup
+      scProg = { i: rows.length, n: list.length, s: r.s, oi: true }; scPost('scan');
+      const oi = await scOI(r.s); await sleep(SC.gap); r.oi = oi;
+      if (oi != null && oi >= 0.1 && r.f.ret7 > 0) { r.raw += 10; r.f.why.push('Open Interest +' + Math.round(oi * 100) + ' % (24 h)'); }
+      else if (oi != null && oi >= 0.05) r.raw += 5;
+    }
+    short.sort((a, b) => b.raw - a.raw);
+    const top = short.slice(0, SC.top);
+    for (const r of top) {
+      try { const h1 = await scK(r.s, '1h', 300); await sleep(SC.gap); r.su = scSetup(r.s, h1, r.h4, r.d, r.P, r.fund, now()); } catch (e) { r.su = { note: 'keine 1H-Daten' }; }
+    }
+    scRes = top.map((r, k) => ({ rank: k + 1, s: r.s, tick: r.tick, p: r.P, ch: r.ch, v: r.v, fund: r.fund, oi: r.oi, score: scScore(r.raw), rs7: r.f.rs7, vr: r.f.vr, rsi: r.f.rsi,
+      why: r.f.why.slice(0, 5), su: r.su ? { setup: r.su.setup || null, note: r.su.note || '', hsc: r.su.hsc, entry: r.su.entry, sl: r.su.sl, tp: r.su.tp, d: r.su.d, hwhy: r.su.hwhy || [] } : null }));
+    scAt = Date.now(); scProg = null;
+    scOpen(scAt);
+  } catch (e) { scErr = e.message; scProg = null; }
+  finally { scBusy = false; scNext = Math.floor(Date.now() / 3600000) * 3600000 + 3600000 + 40000; scPost('done'); }
+}
+/* Papier-Trades: neue Setups aus den Top 10 (max. 5 offen, 1 pro Coin, 24 h Pause nach Abschluss) */
+function scOpen(T) {
+  for (const r of scRes) {
+    if (!r.su || !r.su.setup) continue;
+    if (scAlt.filter(t => t.st === 'aktiv').length >= SC.maxOpen) break;
+    const last = scAlt.filter(t => t.sym === r.s).sort((a, b) => b.t - a.t)[0];
+    if (last && (last.st === 'aktiv' || (last.ct || 0) + SC.coolMs > T)) continue;
+    const tk = r.tick || 0, dec = tk > 0 ? Math.max(0, Math.round(-Math.log10(tk))) : 8, rd = v => tk > 0 ? +(Math.round(v / tk) * tk).toFixed(dec) : v;
+    const t = { id: 'ALT-' + r.s + '-' + T, sym: r.s, strat: 'alt', dir: 1, t: T, tick: tk, entry: rd(r.su.entry), d: r.su.d, sl: rd(r.su.sl), sl0: rd(r.su.sl), tp: r.su.tp.map(rd),
+      hit: [0, 0, 0], st: 'aktiv', fill: r.su.entry * (1 + CFG.slip), be: false, px: r.p, setup: r.su.setup, score: r.score, hsc: r.su.hsc, why: r.why.slice(0, 4), res: '', cfg: { fee: CFG.fee, slip: CFG.slip } };
+    const ok = [t.entry, t.sl, ...t.tp, t.d].every(fin) && t.d > 0 && t.entry > t.sl && t.tp[0] > t.entry && t.tp[1] > t.tp[0] && t.tp[2] > t.tp[1];
+    if (ok) scAlt.push(t);
+  }
+}
+function scManage() {                                      // jede Minute mit dem letzten Kurs – gleiche Regeln wie live
+  const T = Date.now();
+  for (const t of scAlt) {
+    if (t.st !== 'aktiv') continue;
+    const tk = scTicker[t.sym]; if (!tk) continue; const p = tk.p; t.px = p;
+    for (let i = 0; i < 3; i++) if (!t.hit[i] && p >= t.tp[i]) {
+      t.hit[i] = T;
+      if (i === 0) { t.sl = t.entry * (1 + 2 * CFG.fee + CFG.slip); t.be = true; }
+      if (i === 1) t.sl = t.tp[0];
+    }
+    let why = null, px = p;
+    if (t.hit[2]) { why = 'TP3'; px = t.tp[2]; } else if (p <= t.sl) { why = t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL'; px = Math.min(p, t.sl); } else if (T - t.t > CFG.maxHold) why = 'Zeit (7 Tage)';
+    if (why) { const r = result(t, px, why); t.st = 'zu'; t.ct = T; t.exit = px; t.res = why; t.re = r.e.net; t.r = r.f.net; t.cost = r.f.cost; }
+  }
+  for (const r of scRes) { const tk = scTicker[r.s]; if (tk) { r.p = tk.p; r.ch = tk.ch; } }
+}
+async function scLoop() {
+  try { await scTick(); scManage(); scPost('tick'); } catch (e) {}
+  if (!scBusy && Date.now() >= scNext) scScan();
+}
+onmessage = e => {
+  const m = e.data || {};
+  if (m.type === 'altstart' && !scStarted) {
+    scStarted = true;
+    scAlt = (Array.isArray(m.trades) ? m.trades : []).filter(t => t && t.id && t.sym);
+    scScan();
+    setInterval(scLoop, SC.tickMs);
+  }
+};
+</script>
 <script>{
 const SYMS = ['BTCUSDT', 'ETHUSDT', 'XAUUSDT', 'XAGUSDT'];
 const NAME = { BTCUSDT: 'Bitcoin', ETHUSDT: 'Ethereum', XAUUSDT: 'Gold', XAGUSDT: 'Silber' };
@@ -1760,6 +1949,62 @@ W.onmessage = e => {
 W.onerror = e => { $('stx').textContent = 'Engine-Fehler: ' + (e.message || 'unbekannt'); };
 W.postMessage({ type: 'start', trades: (saved.list || []).filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 7 * 86400000) });   // offene Swing-Trades überleben Mitternacht
 renderActive(Date.now()); renderLog();
+
+/* ---------- Altcoin-Scanner: eigener Hintergrund-Worker (Engine-Regeln + Scanner) ---------- */
+(() => {
+  let A = null, AW;
+  const fpx = (p, tk) => { if (p == null || !isFinite(p)) return '–'; const d = tk > 0 ? Math.min(8, Math.max(0, Math.round(-Math.log10(tk)))) : p >= 100 ? 2 : p >= 1 ? 4 : 6; return (+p).toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+  const pc = (x, d = 1) => x == null || !isFinite(x) ? '–' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + ' %';
+  const mio = v => (v / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 0 }) + ' Mio';
+  const name = s => s.replace(/USDT$/, '');
+  try { AW = new Worker(URL.createObjectURL(new Blob([$('engine').textContent + '\n' + $('scanner').textContent], { type: 'text/javascript' }))); }
+  catch (e) { $('altSum').textContent = 'Scanner konnte nicht starten'; return; }
+  const saved = store.get('alt-trades', []);
+  AW.postMessage({ type: 'altstart', trades: Array.isArray(saved) ? saved : [] });
+  AW.onerror = e => { $('altSum').textContent = 'Scanner-Fehler: ' + (e.message || 'unbekannt'); };
+  AW.onmessage = e => {
+    const m = e.data; if (!m || m.type !== 'alt') return;
+    A = m;
+    const keep = m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 60 * 86400000).slice(-500);
+    store.set('alt-trades', keep);
+    render();
+  };
+  function stat(list) {
+    const z = list.filter(t => t.st === 'zu'), rs = z.map(t => t.r), n = rs.length, sum = rs.reduce((a, b) => a + b, 0), w = rs.filter(x => x > 0).length;
+    return { n, open: list.filter(t => t.st === 'aktiv').length, wr: n ? w / n : 0, exp: n ? sum / n : 0, sum };
+  }
+  function render() {
+    const m = A; if (!m) return;
+    const busy = m.prog;
+    $('nAlt').textContent = m.n || '–';
+    $('altSum').innerHTML = busy ? `scannt ${Math.min(m.prog.i + 1, m.prog.n)}/${m.prog.n}${m.prog.oi ? ' · Open Interest' : ''} · ${esc(name(m.prog.s))}`
+      : m.err ? `<span style="color:var(--r)">Fehler: ${esc(m.err)}</span> · neuer Versuch ${m.next ? hm(m.next) : ''}`
+      : m.at ? `${m.n} Coins ≥ ${mio(m.cfg.minVol)} USDT · Scan ${hm(m.at)} · nächster ${hm(m.next)}` : 'startet …';
+    const bar = busy ? `<div class="altp"><u style="width:${(Math.min(m.prog.i + 1, m.prog.n) / Math.max(1, m.prog.n) * 100).toFixed(0)}%"></u></div>` : '';
+    const recent = new Set(m.trades.filter(t => Date.now() - t.t < 3600000 * 1.5).map(t => t.sym));
+    const cards = (m.res || []).map(r => {
+      const su = r.su && r.su.setup ? r.su : null;
+      let en;
+      if (su) {
+        const t = { d: su.d, entry: su.entry, cfg: { fee: m.cfg.fee, slip: m.cfg.slip } }, z = size(t);
+        en = `<div class="en"><span class="lg">LONG</span> · ${esc(su.setup)} · Handbuch-Score ${su.hsc}<br>Entry <b>${fpx(su.entry, r.tick)}</b> · <span class="sl">SL ${fpx(su.sl, r.tick)}</span> (−${(su.d / su.entry * 100).toFixed(1)} %)<br><span class="tp">TP1 ${fpx(su.tp[0], r.tick)} · TP2 ${fpx(su.tp[1], r.tick)} · TP3 ${fpx(su.tp[2], r.tick)}</span>${z ? `<br>Grösse <b>${z.qty} ${esc(name(r.s))}</b> · Wert ${Math.round(z.notional).toLocaleString('de-CH')} USDT · Risiko inkl. Gebühren ≈ ${z.risk.toFixed(2)} USDT` : ''}</div>`;
+      } else en = `<div class="en">Beobachten – ${esc(r.su ? r.su.note || 'kein Einstieg' : 'Setup wird geprüft')}</div>`;
+      return `<article class="ac${su ? ' su' : ''}"><div class="hd"><span class="rk">#${r.rank}</span><span class="cn">${esc(name(r.s))}</span>${su && recent.has(r.s) ? '<span class="new">NEU</span>' : ''}<span class="px">${fpx(r.p, r.tick)}</span><span class="ch" style="color:${r.ch >= 0 ? 'var(--g)' : 'var(--r)'}">${pc(r.ch)}</span></div>
+        <div class="sc">Potenzial <i><u style="width:${r.score}%"></u></i><b>${r.score}</b></div>
+        <div class="kv"><span>vs BTC 7 T <b>${pc(r.rs7, 0)}</b></span><span>Volumen <b>${r.vr ? r.vr.toFixed(1) + '×' : '–'}</b></span><span>Umsatz <b>${mio(r.v)}</b></span>${r.oi != null ? `<span>OI 24 h <b>${pc(r.oi, 0)}</b></span>` : ''}<span>RSI D <b>${r.rsi != null && isFinite(r.rsi) ? Math.round(r.rsi) : '–'}</b></span></div>
+        <div class="ws">${r.why.map(w => `<span>${esc(w)}</span>`).join('')}</div>${en}</article>`;
+    }).join('');
+    const st = stat(m.trades), list = m.trades.slice().sort((a, b) => b.t - a.t).slice(0, 30);
+    const warn = st.n < 30 ? `<p class="note">Papier-Statistik: ${st.n} abgeschlossen, ${st.open} offen${st.n ? ` · Treffer ${Math.round(st.wr * 100)} % · Erwartung ${sign(st.exp)} R` : ''}. Erst ab ca. 30–100 Trades aussagekräftig.</p>`
+      : `<p class="${st.exp > 0 ? 'note' : 'warn'}">Papier-Statistik: ${st.n} abgeschlossen, ${st.open} offen · Treffer ${Math.round(st.wr * 100)} % · Erwartung ${sign(st.exp)} R · Total ${sign(st.sum)} R${st.exp <= 0 ? ' – bisher kein Vorteil, nicht mit echtem Geld handeln.' : ''}</p>`;
+    const rows = list.map(t => { const live = t.st === 'aktiv', r = live ? (t.px - t.entry) / t.d : t.re;
+      return `<tr class="${!live ? (t.re > 0 ? 'rw' : t.re < 0 ? 'rl' : '') : ''}"><td>${when(t.t)}</td><td>${esc(name(t.sym))}</td><td>${fpx(t.entry, t.tick)}</td><td>${fpx(t.sl, t.tick)}</td><td>${fpx(t.tp[0], t.tick)} / ${fpx(t.tp[1], t.tick)} / ${fpx(t.tp[2], t.tick)}</td><td>${live ? 'läuft' + (t.be ? ' · BE' : '') : esc(t.res)}</td><td style="color:${r > 0 ? 'var(--g)' : r < 0 ? 'var(--r)' : 'inherit'}">${r == null || !isFinite(r) ? '–' : sign(Math.round(r * 100) / 100) + ' R' + (live ? ' (Kurs)' : '')}</td></tr>`; }).join('');
+    $('alt').innerHTML = bar + (cards ? `<div class="altg">${cards}</div>` : `<div class="nolog">${busy ? 'Erster Scan läuft – alle Altcoins werden nacheinander geladen (ca. 2–3 Minuten, Binance-Limits werden eingehalten).' : 'Noch keine Ergebnisse.'}</div>`) +
+      `<div class="altst">${warn}${rows ? `<div class="scroll"><table><thead><tr><th>Zeit</th><th>Coin</th><th>Entry</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Status</th><th>Ergebnis</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+      <p class="note">Nur Long. Potenzial-Score = Punkte für Merkmale grosser Bewegungen (relative Stärke zu BTC, Volumen, Ausbruch, Trend, Open Interest, Funding, RSI) – keine Gewinnwahrscheinlichkeit. Einstieg nur, wenn die Handbuch-Regeln (wie bei BTC/ETH) ein Setup liefern. Papier-Trades: max. ${m.cfg.maxOpen} offen, geprüft jede Minute mit dem letzten Kurs. Altcoins schwanken stärker, Slippage kann höher sein.</p></div>`;
+  }
+  setInterval(render, 5000);
+})();
 }
 </script>
 </body>

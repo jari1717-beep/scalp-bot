@@ -169,6 +169,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 .acf input{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 8px;font:inherit}
 .alog{margin:8px 0 0;padding-left:16px;font-size:12px;color:var(--mut);max-height:220px;overflow:auto}
 @media (max-width:760px){.mt td:nth-child(2){display:none}.mt td:first-child{width:96px}.atop,.adg{grid-template-columns:minmax(0,1fr)}.arh,.ar>summary{grid-template-columns:22px minmax(52px,1fr) 52px 30px minmax(70px,1.2fr)}.ar .hv,.arh .hv,.ar .st,.arh span:last-child{display:none}.trd{grid-template-columns:1fr 1fr}.ar>summary{font-size:12.5px;padding:10px}}
+.afl{display:flex;gap:6px;margin:0 0 10px}.afl button{background:var(--panel2);border:1px solid var(--line);color:var(--mut);border-radius:8px;padding:4px 12px;font:600 12px Inter,system-ui;cursor:pointer}.afl button.on{color:var(--ink);border-color:rgba(34,197,94,.5)}
 </style>
 </head>
 <body>
@@ -273,7 +274,7 @@ async function syncTime() {
   diag.time = offOk ? 'ok (alt)' : 'fehler – PC-Uhr';
 }
 const pk = a => ({ t: +a[0], o: +a[1], h: +a[2], l: +a[3], c: +a[4], v: +a[5], bv: +a[9] });
-const validK = k => [k.t, k.o, k.h, k.l, k.c, k.v].every(fin) && k.l > 0 && k.h >= k.l && k.v >= 0;
+const validK = k => [k.t, k.o, k.h, k.l, k.c, k.v].every(fin) && k.l > 0 && k.o > 0 && k.c > 0 && k.h >= Math.max(k.o, k.c) && k.l <= Math.min(k.o, k.c) && k.v >= 0;   // auch Eröffnung/Schluss innerhalb Hoch–Tief
 async function loadSym(s, onlyFutures) {
   diag.src[s] = diag.src[s] || {};
   for (const tf in TFS) {
@@ -1143,7 +1144,15 @@ async function alBook() {
 async function alPrem() {
   for (const x of await alJ('/fapi/v1/premiumIndex')) AL.prem[x.symbol] = { f: +x.lastFundingRate || 0, mark: +x.markPrice, idx: +x.indexPrice };
 }
-const alK = async (s, i, n) => (await alJ(`/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(pk).filter(validK);
+/* Kerzen prüfen: ungültige Werte raus, sortieren, Duplikate entfernen, Lücken zählen (fehlerhafte Daten erzeugen kein Signal) */
+function alClean(arr, ms) {
+  const a = arr.filter(validK).sort((x, y) => x.t - y.t), out = []; let dup = 0, gaps = 0;
+  for (const k of a) { const L = out[out.length - 1]; if (L && L.t === k.t) { dup++; continue; } if (L && k.t - L.t !== ms) gaps++; out.push(k); }
+  out.dup = dup; out.gaps = gaps; out.bad = arr.length - a.length; return out;
+}
+const MSI = { '1h': 3600000, '4h': 14400000, '1d': 86400000 };
+const alK = async (s, i, n) => { const raw = (await alJ(`/fapi/v1/klines?symbol=${s}&interval=${i}&limit=${n}`)).map(pk), c = alClean(raw, MSI[i]);
+  if (c.dup || c.bad || c.gaps) alLog(s + ' ' + i + ': ' + [c.bad && c.bad + ' ungültig', c.dup && c.dup + ' doppelt', c.gaps && c.gaps + ' Lücken'].filter(Boolean).join(', ')); return c; };
 async function alOI(s) {
   try { const a = await alJ(`/futures/data/openInterestHist?symbol=${s}&period=1h&limit=25`); if (a.length < 25) return null;
     const v = a.map(x => +x.sumOpenInterestValue); return { c24: v[24] / v[0] - 1, c4: v[24] / v[20] - 1 }; } catch (e) { return null; }
@@ -1350,6 +1359,11 @@ function fibInfo(c, dir, atrv, P, e50) {
   const zl = Math.min(lv[0.5], lv[0.65]), zh = Math.max(lv[0.5], lv[0.65]), sr = srLevels(c, 3), near = v => v >= zl - 0.3 * atrv && v <= zh + 0.3 * atrv;
   return { depth, gp, conf: sr.hi.concat(sr.lo).some(near) || near(e50), lv, ext, E: g.E, O: g.O };
 }
+function absorption(h1) {                                     // grosses Volumen, aber kaum Bewegung = jemand nimmt die Orders auf
+  const n = h1.length, a = atr(h1, 14)[n - 1], v20 = h1.slice(n - 23, n - 3).reduce((s, k) => s + k.v, 0) / 20 || 1;
+  for (let i = n - 3; i < n; i++) { const k = h1[i]; if (k.v >= 2 * v20 && Math.abs(k.c - k.o) < 0.3 * a) return k.c >= k.o ? 'Absorption von Verkäufen (bullisch)' : 'Absorption von Käufen (bärisch)'; }
+  return '';
+}
 function breakout(h4, K, dir, A4) {                          // echter Ausbruch vs. Fehlausbruch / Liquidity Grab (4H)
   if (K < 40 || !A4) return { ok: false };
   const lvl = dir > 0 ? Math.max(...h4.slice(K - 36, K - 5).map(k => k.h)) : Math.min(...h4.slice(K - 36, K - 5).map(k => k.l));
@@ -1419,7 +1433,7 @@ function alStep(t, p, T) {                                    // gleiche Verwalt
   if (t.st !== 'aktiv') return; t.px = p;
   const x = t.dir * (p - t.entry) / t.d; t.mfe = Math.max(t.mfe || 0, x); t.mae = Math.min(t.mae || 0, x);
   for (let i = 0; i < 3; i++) if (!t.hit[i] && t.dir * (p - t.tp[i]) >= 0) {
-    t.hit[i] = T; if (i === 0) { t.sl = t.entry * (1 + t.dir * (2 * t.fee + t.slip)); t.be = true; } if (i === 1) t.sl = t.tp[0];
+    t.hit[i] = T || 1; if (i === 0) { t.sl = t.entry * (1 + t.dir * (2 * t.fee + t.slip)); t.be = true; } if (i === 1) t.sl = t.tp[0];
   }
   if (t.hit[2]) alClose(t, t.tp[2], T, 'TP3');
   else if (t.dir * (p - t.sl) <= 0) alClose(t, t.dir > 0 ? Math.min(p, t.sl) : Math.max(p, t.sl), T, t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL');
@@ -1454,10 +1468,10 @@ async function alScan() {
     for (let i = 0; i < list.length; i++) {
       const s = list[i]; AL.prog = { i, n: list.length, s, st: 'Kerzen' }; if (i % 5 === 0) alPost('scan');
       try {
-        const d = closed(await alK(s, '1d', 250), TFS.t, T); await sleep(alGap);
+        const dR = await alK(s, '1d', 250), d = closed(dR, TFS.t, T); d.gaps = dR.gaps; await sleep(alGap);   // Lückenzahl bleibt erhalten
         if (d.length < SCC.minDays) { ex.young++; continue; }
-        const h4 = closed(await alK(s, '4h', 250), TFS.m, T); await sleep(alGap);
-        if (h4.length < 70 || h4[h4.length - 1].t !== h4Now) { ex.data++; continue; }
+        const h4R = await alK(s, '4h', 250), h4 = closed(h4R, TFS.m, T); h4.gaps = h4R.gaps; await sleep(alGap);
+        if (h4.length < 70 || h4[h4.length - 1].t !== h4Now || h4.gaps || d.gaps) { ex.data++; continue; }   // Lücken oder veraltet → kein Signal
         const I = prep(d, h4), K = h4.length - 1, P = AL.tick[s].p;
         AL.ret[s] = rets(I.h4.c, K, 60);
         rows.push({ s, d, h4, I, P, sec: (AL.info[s] || {}).sec || 'Sonstige', tick: (AL.info[s] || {}).tick || 0, v: AL.tick[s].v, sp: AL.book[s] ? AL.book[s].sp : null, fund: AL.prem[s] ? AL.prem[s].f : 0,
@@ -1479,13 +1493,14 @@ async function alScan() {
       try { const s1 = await alDepthSnap(r.s); await sleep(Math.max(alGap, 20000 / short.length)); r.ob = obAnalyse(s1, await alDepthSnap(r.s)); } catch (e) { r.ob = null; }
       try { r.h1 = await alK(r.s, '1h', 300); await sleep(alGap); } catch (e) { r.h1 = null; }
       r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
+      if (r.ob && r.h1 && r.h1.length > 40) r.ob.absorb = absorption(closed(r.h1, TFS.e, now()));
     }
     const T2 = now(), cand = [];
     for (const r of short) {
-      const P = (AL.tick[r.s] || {}).p || r.P, h1c = r.h1 ? closed(r.h1, TFS.e, T2) : null;
+      const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > 120000, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
       const V = { d: r.d, h4: r.h4, iD: r.d.length - 1, i4: r.h4.length - 1, I: r.I, P, h1: h1c, fund: r.fund, oi: r.oi, ls: r.ls, liq: r.liq, ob: r.ob };
       const Lm = modules(V, 1, ctx), Sm = modules(V, -1, ctx), R = Lm.score >= Sm.score ? Lm : Sm, other = R === Lm ? Sm : Lm;
-      const su = r.h1 ? setupFor(r.s, r.h1, r.h4, r.d, P, r.fund, T2, R.dir) : { note: 'keine 1H-Daten' };
+      const su = stale ? { note: 'Kurs veraltet (> 2 min)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, r.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
       cand.push(candidate(r, R, other, su, btc, P));
     }
     const gOrd = { 'A+': 0, 'A': 1, 'B': 2, '–': 3 };
@@ -1507,7 +1522,7 @@ function candidate(r, R, other, su, btc, P) {
   const G = grade(R, su, btc.alarm), rc = AL.ret[r.s];
   return { sym: r.s, sec: r.sec, tick: r.tick, dir: R.dir, score: R.score, other: other.score, clear: R.score - other.score >= 10, grade: G.g, status: G.status,
     warn: G.warn, warnTxt: G.warn.map(w => w.txt), p: P, ch: (AL.tick[r.s] || {}).ch, v: r.v, spread: r.ob && r.ob.sp != null ? r.ob.sp : r.sp, fund: r.fund,
-    oi: r.oi ? r.oi.c24 : null, ls: r.ls ? r.ls.r : null, ob: r.ob ? { sp: r.ob.sp, depth: r.ob.depth, imb: r.ob.imb, stable: r.ob.stable, walls: r.ob.walls, spoof: r.ob.spoof } : null,
+    oi: r.oi ? r.oi.c24 : null, ls: r.ls ? r.ls.r : null, ob: r.ob ? { sp: r.ob.sp, depth: r.ob.depth, imb: r.ob.imb, stable: r.ob.stable, walls: r.ob.walls, spoof: r.ob.spoof, absorb: r.ob.absorb || '' } : null,
     mods: Object.fromEntries(MODS.map(([k]) => [k, Math.round(R.m[k].p * 10) / 10])), mtxt: Object.fromEntries(MODS.map(([k]) => [k, R.m[k].why])), oiTxt: R.m.C.txt,
     rsi4: R.m.E.rsi4, rsiD: R.m.E.rsiD, macd: R.m.E.hist, adx: R.m.E.adx, rs: R.m.A.rs, vr: R.m.B.vr, fib: R.m.D.fib, bo: R.bo ? { ok: R.bo.ok, lvl: R.bo.lvl, fail: R.bo.fail || '' } : null,
     beta: rc && btc.ret ? beta(rc, btc.ret) : 1, regime: btc.regime, pos: R.pos,
@@ -1551,7 +1566,7 @@ function abBar(t, k, i) {                                      // 1H-Kerze, pess
   const close = (px, why) => { t.st = 'aktiv'; alClose(t, px, end, why); return true; };
   if (dir * (k.o - t.sl) <= 0) return close(k.o, stopRes());
   if (dir * (adv - t.sl) <= 0) return close(t.sl, stopRes());
-  for (let x = 0; x < 3; x++) if (!t.hit[x] && dir * (fav - t.tp[x]) >= 0) { t.hit[x] = k.t; if (x === 0) { t.sl = t.entry * (1 + dir * (2 * t.fee + t.slip)); t.be = true; } if (x === 1) t.sl = t.tp[0]; }
+  for (let x = 0; x < 3; x++) if (!t.hit[x] && dir * (fav - t.tp[x]) >= 0) { t.hit[x] = k.t || 1; if (x === 0) { t.sl = t.entry * (1 + dir * (2 * t.fee + t.slip)); t.be = true; } if (x === 1) t.sl = t.tp[0]; }
   if (t.hit[2]) return close(t.tp[2], 'TP3');
   if (i - t.bar0 >= CFG.maxHold / TFS.e) return close(k.c, 'Zeit (7 Tage)');
   return false;
@@ -1631,7 +1646,7 @@ async function abRun(m) {
 }
 function btStatsX(L) {                                         // Kennzahlen + Ziel-Trefferquoten (TP1/TP2/TP3) + Ø MAE/MFE + Funding
   const s = btStats(L), z = L.filter(t => t.st === 'zu'), n = z.length || 1;
-  return Object.assign(s, { tp1: z.filter(t => t.hit[0]).length / n, tp2: z.filter(t => t.hit[1]).length / n, tp3: z.filter(t => t.hit[2]).length / n,
+  return Object.assign(s, { rf: s.dd ? s.sum / s.dd : 0, tp1: z.filter(t => t.hit[0]).length / n, tp2: z.filter(t => t.hit[1]).length / n, tp3: z.filter(t => t.hit[2]).length / n,
     mfe: z.reduce((a, t) => a + (t.mfe || 0), 0) / n, mae: z.reduce((a, t) => a + (t.mae || 0), 0) / n, fund: z.reduce((a, t) => a + (t.fundCost || 0), 0) });
 }
 
@@ -2348,7 +2363,7 @@ renderActive(Date.now()); renderLog();
 
 /* ---------- Altcoin Intelligence Scanner: eigener Hintergrund-Worker (Engine-Regeln + Scanner) ---------- */
 (() => {
-  let A = null, AW, BT = null, open = new Set();
+  let A = null, AW, BT = null, open = new Set(), fdir = 0;
   const fpx = (p, tk) => { if (p == null || !isFinite(p)) return '–'; const d = tk > 0 ? Math.min(8, Math.max(0, Math.round(-Math.log10(tk)))) : p >= 1000 ? 1 : p >= 100 ? 2 : p >= 1 ? 4 : p >= 0.01 ? 6 : 8; return (+p).toLocaleString('de-CH', { minimumFractionDigits: d, maximumFractionDigits: d }); };
   const pc = (x, d = 1) => x == null || !isFinite(x) ? '–' : (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + ' %';
   const mio = v => (v / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 0 }) + ' Mio';
@@ -2383,7 +2398,7 @@ renderActive(Date.now()); renderLog();
     const su = r.su && r.su.setup ? r.su : null, L = r.dir > 0;
     const modT = MOD.map(([k, n, mx]) => `<tr><td>${k} · ${n}</td><td><i class="mb"><u style="width:${Math.min(100, (r.mods[k] || 0) / mx * 100)}%"></u></i></td><td>${Math.round(r.mods[k] || 0)}/${mx}</td><td>${(r.mtxt[k] || []).map(esc).join(' · ') || (k === 'C' ? esc(r.oiTxt) : '–')}</td></tr>`).join('');
     const fb = r.fib, fib = fb ? `Korrektur ${Math.round(fb.depth * 100)} %${fb.gp ? ' · <b>Golden Pocket</b>' : ''}${fb.conf ? ' · Konfluenz mit S/R oder EMA 50' : ''}<br>0,382 ${fpx(fb.lv[0.382], r.tick)} · 0,5 ${fpx(fb.lv[0.5], r.tick)} · 0,618 ${fpx(fb.lv[0.618], r.tick)} · 0,786 ${fpx(fb.lv[0.786], r.tick)} · Ext. 1,272 ${fpx(fb.ext[1.272], r.tick)} · 1,618 ${fpx(fb.ext[1.618], r.tick)}<br><span class="mut">Fibonacci allein löst nie einen Einstieg aus.</span>` : 'kein gültiger Impuls auf 4H';
-    const ob = r.ob, liq = ob ? `Spread ${ob.sp != null ? (ob.sp * 100).toFixed(3) + ' %' : '–'} · Tiefe ±1 % ${Math.round(ob.depth / 1000)}k USDT · Ungleichgewicht ${ob.imb >= 0 ? '+' : ''}${Math.round(ob.imb * 100)} % ${ob.stable ? '(stabil)' : '(nicht stabil – zählt nicht)'}${ob.walls && ob.walls.length ? '<br>Wände: ' + ob.walls.map(w => w[0] + ' ' + fpx(w[1], r.tick) + ' (' + Math.round(w[2] / 1000) + 'k)').join(', ') + ' – können jederzeit gelöscht werden' : ''}${ob.spoof ? '<br><b>Wand verschwunden – Spoofing-Verdacht</b>' : ''}` : 'Spread ' + (r.spread != null ? (r.spread * 100).toFixed(3) + ' %' : '–');
+    const ob = r.ob, liq = ob ? `Spread ${ob.sp != null ? (ob.sp * 100).toFixed(3) + ' %' : '–'} · Tiefe ±1 % ${Math.round(ob.depth / 1000)}k USDT · Ungleichgewicht ${ob.imb >= 0 ? '+' : ''}${Math.round(ob.imb * 100)} % ${ob.stable ? '(stabil)' : '(nicht stabil – zählt nicht)'}${ob.walls && ob.walls.length ? '<br>Wände: ' + ob.walls.map(w => w[0] + ' ' + fpx(w[1], r.tick) + ' (' + Math.round(w[2] / 1000) + 'k)').join(', ') + ' – können jederzeit gelöscht werden' : ''}${ob.spoof ? '<br><b>Wand verschwunden – Spoofing-Verdacht</b>' : ''}${ob.absorb ? '<br>' + esc(ob.absorb) : ''}` : 'Spread ' + (r.spread != null ? (r.spread * 100).toFixed(3) + ' %' : '–');
     let tr = `<p class="mut">${esc(r.su && r.su.note ? r.su.note : 'kein Einstieg')}${r.bo && r.bo.lvl ? ' · ' + (L ? 'Widerstand' : 'Support') + ' ' + fpx(r.bo.lvl, r.tick) : ''}</p>`;
     if (su) {
       const t = { d: su.d, entry: su.entry, cfg: { fee: A.fee, slip: clampN((r.spread || 0.0004) / 2 + 0.0002, 0.0003, 0.002) } }, z = size(t);
@@ -2417,12 +2432,13 @@ renderActive(Date.now()); renderLog();
     const bar = busy ? `<div class="altp"><u style="width:${(Math.min(m.prog.i + 1, m.prog.n) / Math.max(1, m.prog.n) * 100).toFixed(0)}%"></u></div>` : '';
     const b = m.btc, top = b ? `<div class="atop"><div class="abtc ${b.alarm >= 2 ? 'al2' : b.alarm ? 'al1' : ''}"><b>BTC-Frühwarnung</b> · Regime ${esc(b.regime)} · 24 h ${pc(b.r24)} · Marktbreite ${Math.round(b.breadth * 100)} % über EMA 50 ${b.warn.length ? '<br>' + b.warn.map(esc).join('<br>') : '<br>keine Warnung'}</div>
       <div class="arot"><b>Branchen (24 h)</b> ${(m.sectors || []).map(s => `<span class="${s.rot ? 'rot' : ''}" title="7 T ${pc(s.r7)} · Rang ${s.rank7} → ${s.rank24}">${esc(s.k)} ${pc(s.r24)} · ${esc(nm(s.lead))}${s.rot ? ' · Rotation' : ''}</span>`).join('') || '–'}</div></div>` : '';
-    const rows = (m.res || []).map(r => {
+    const rows = (m.res || []).filter(r => !fdir || r.dir === fdir).map(r => {
       const su = r.su && r.su.setup, vol = lvl(r.vr, 1.3, 2, ['schwach', 'mittel', 'stark']), oi = r.oi == null ? '–' : r.oi > 0.03 ? 'steigend' : r.oi < -0.03 ? 'fallend' : 'neutral';
       return `<details class="ar ${gcls(r.grade)}" data-k="${esc(r.sym)}"><summary>
         <span class="rk">${r.rank}</span><span class="cn">${esc(nm(r.sym))}</span><span class="dr ${r.dir > 0 ? 'L' : 'S'}">${r.dir > 0 ? 'LONG' : 'SHORT'}</span><span class="gr">${esc(r.grade)}</span>
         <span class="scb"><i><u style="width:${r.score}%"></u></i><b>${r.score}</b></span><span class="hv">${vol}</span><span class="hv">${oi}</span><span class="st">${esc(r.status)}${r.warn.some(w => w.crit) ? ' ⚠' : ''}</span></summary>${detail(r)}</details>`;
     }).join('');
+    const openT = m.trades.filter(t => t.st === 'aktiv'), worst = openT.reduce((a, t) => a + (t.be ? 0 : 1 + 2 * (t.fee + t.slip) * t.entry / t.d), 0);
     const S = stat(m.trades), byG = grp(m.trades, t => 'Stufe ' + t.grade), byS = grp(m.trades, bucket), byD = grp(m.trades, t => t.dir > 0 ? 'Long' : 'Short'), byR = grp(m.trades, t => 'BTC ' + (t.regime || '?'));
     const byC = Object.entries(grp(m.trades, t => nm(t.sym))).sort((a, b) => b[1].length - a[1].length).slice(0, 8);
     const stTab = [['Alle', m.trades]].concat(Object.entries(byG), Object.entries(byS), Object.entries(byD), Object.entries(byR), byC).map(([k, l]) => srow(k, stat(l))).join('');
@@ -2433,10 +2449,11 @@ renderActive(Date.now()); renderLog();
     const c = m.cfg || {}, ex = m.ex || {};
     const was = new Set([...$('alt').querySelectorAll('details[open]')].map(d => d.dataset.k)); if (BT && !was.size) was.add('bt');
     $('alt').innerHTML = bar + top +
+      `<div class="afl"><button data-f="0" class="${fdir === 0 ? 'on' : ''}">Alle</button><button data-f="1" class="${fdir === 1 ? 'on' : ''}">Long</button><button data-f="-1" class="${fdir === -1 ? 'on' : ''}">Short</button></div>` +
       (rows ? `<div class="arh"><span>#</span><span>Coin</span><span>Richtung</span><span>Stufe</span><span>Score</span><span class="hv">Volumen</span><span class="hv">OI</span><span>Setup</span></div>${rows}`
         : `<div class="nolog">${busy ? 'Erster Scan läuft – alle Coins werden nacheinander geladen, danach die 25 besten im Detail (Open Interest, Orderbuch, 1H). Dauert ca. 3–5 Minuten, Binance-Limits werden eingehalten.' : 'Noch keine Ergebnisse.'}</div>`) +
       `<p class="note">Stufe A+ / A = bestätigtes Handbuch-Setup ohne kritische Warnung · B = interessant, aber nicht bestätigt (keine Empfehlung) · Score = Punkte aus 8 unabhängigen Modulen, keine Gewinnwahrscheinlichkeit. Ausgeschlossen: ${ex.vol || 0} zu wenig Umsatz, ${ex.spread || 0} Spread zu gross, ${ex.young || 0} zu jung, ${ex.data || 0} Daten nicht aktuell.</p>
-      <details class="adt" data-k="stat"><summary>Papier-Statistik (${S.n} abgeschlossen, ${S.open} offen)</summary>${warn}<div class="scroll"><table class="st">${sthead}${stTab}</table></div>
+      <details class="adt" data-k="stat"><summary>Papier-Statistik (${S.n} abgeschlossen, ${S.open} offen)</summary>${warn}<p class="note">Wenn alle ${openT.length} offenen Trades gleichzeitig ihren Stop erreichen: ≈ −${worst.toFixed(2)} R ≈ −${worst.toFixed(2)} % vom Konto (Trades auf Break-even zählen 0).</p><div class="scroll"><table class="st">${sthead}${stTab}</table></div>
         ${list ? `<div class="scroll"><table class="st"><thead><tr><th>Zeit</th><th>Coin</th><th>Richtung</th><th>Stufe</th><th>Entry</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Status</th><th>MFE / MAE</th><th>Ergebnis</th></tr></thead><tbody>${list}</tbody></table></div>` : ''}
         <p class="note">Nur Stufe A/A+ wird als Papier-Trade erfasst · Gebühren ${(m.fee * 100).toFixed(2)} % pro Seite · Slippage aus dem Spread · Funding wird stündlich anteilig abgezogen · ein Trade zählt erst als Erfolg nach allen Teilverkäufen.</p></details>
       <details class="adt" data-k="cfg"><summary>Einstellungen</summary><div class="acf">${CFGF.map(([k, l, f]) => `<label>${esc(l)}<input type="number" step="any" data-k="${k}" data-f="${f}" value="${+(((c[k] != null ? c[k] : 0) / f).toFixed(4))}"></label>`).join('')}</div>
@@ -2444,6 +2461,7 @@ renderActive(Date.now()); renderLog();
       <details class="adt" data-k="bt" id="altBtBox"><summary>Scanner-Backtest</summary><div id="altBt"></div></details>
       <details class="adt" data-k="log"><summary>Protokoll</summary><ul class="alog">${(m.log || []).slice().reverse().map(l => `<li>${hm(l.t, true)} · ${esc(l.msg)}</li>`).join('') || '<li>keine Einträge</li>'}</ul></details>`;
     $('alt').querySelectorAll('details').forEach(d => { if (was.has(d.dataset.k) || open.has(d.dataset.k)) d.open = true; d.addEventListener('toggle', () => { if (d.open) open.add(d.dataset.k); else open.delete(d.dataset.k); }); });
+    $('alt').querySelectorAll('.afl button').forEach(b => b.onclick = () => { fdir = +b.dataset.f; render(); });
     $('altSave').onclick = () => { const o = {}; $('alt').querySelectorAll('.acf input').forEach(i => { const v = +i.value; if (isFinite(v) && v >= 0) o[i.dataset.k] = v * +i.dataset.f; }); store.set('alt-cfg', o); AW.postMessage({ type: 'altcfg', cfg: o }); };
     $('altReset').onclick = () => { store.set('alt-cfg', null); AW.postMessage({ type: 'altcfg', cfg: {} }); };
     renderBt();
@@ -2463,7 +2481,7 @@ renderActive(Date.now()); renderLog();
       const verdict = !tst || tst.n < 30 ? ['mid', `Zu wenig Trades im Testabschnitt (${tst ? tst.n : 0}). Mehr Coins oder längeren Zeitraum wählen.`] : ok ? ['ok', `Positiv auch im ungesehenen Testabschnitt (${sign(tst.exp)} R, PF ${pfx(tst.pf)}). Wegen Survivorship-Bias trotzdem nur Kandidat für die Papier-Phase.`] : tst.exp > 0 ? ['mid', `Im Test leicht positiv (${sign(tst.exp)} R), statistisch nicht abgesichert.`] : ['bad', `Kein Vorteil nach Kosten: Test ${sign(tst.exp)} R, PF ${pfx(tst.pf)}.`];
       const mv = Object.entries(R.modVal).map(([k, x]) => `<tr><td>${k} · ${esc(x.name)}</td><td>${x.hi.n}</td><td class="${x.hi.exp > 0 ? 'pos' : 'neg'}">${x.hi.n ? sign(x.hi.exp) + ' R' : '–'}</td><td>${x.lo.n}</td><td class="${x.lo.exp > 0 ? 'pos' : 'neg'}">${x.lo.n ? sign(x.lo.exp) + ' R' : '–'}</td><td>${x.hi.n >= 20 && x.lo.n >= 20 ? (x.hi.exp - x.lo.exp > 0.05 ? 'bringt etwas' : x.hi.exp - x.lo.exp < -0.05 ? '<b class="neg">schadet</b>' : 'kein Mehrwert') : 'zu wenig Daten'}</td></tr>`).join('');
       body = `<div class="btv ${verdict[0]}"><b>Scanner (A/A+ mit Risiko-Regeln):</b> ${verdict[1]}</div>
-        <div class="kpi"><span>Trades <b>${v.n}</b></span><span>Verpasst <b>${v.miss}</b></span><span>Treffer <b>${Math.round(v.wr * 100)} %</b></span><span>Erwartung <b>${sign(v.exp)} R</b></span><span>PF <b>${pfx(v.pf)}</b></span><span>Ø Gewinn <b>${sign(v.aw)} R</b></span><span>Ø Verlust <b>${sign(v.al)} R</b></span><span>Max. DD <b>${v.dd.toFixed(1)} R</b></span><span>TP1 / TP2 / TP3 <b>${Math.round(v.tp1 * 100)} / ${Math.round(v.tp2 * 100)} / ${Math.round(v.tp3 * 100)} %</b></span><span>Funding <b>${sign(-v.fund)} R</b></span><span>t-Wert <b>${v.t.toFixed(2)}</b></span></div>
+        <div class="kpi"><span>Trades <b>${v.n}</b></span><span>Verpasst <b>${v.miss}</b></span><span>Treffer <b>${Math.round(v.wr * 100)} %</b></span><span>Erwartung <b>${sign(v.exp)} R</b></span><span>PF <b>${pfx(v.pf)}</b></span><span>Ø Gewinn <b>${sign(v.aw)} R</b></span><span>Ø Verlust <b>${sign(v.al)} R</b></span><span>Max. DD <b>${v.dd.toFixed(1)} R</b></span><span>TP1 / TP2 / TP3 <b>${Math.round(v.tp1 * 100)} / ${Math.round(v.tp2 * 100)} / ${Math.round(v.tp3 * 100)} %</b></span><span>Funding <b>${sign(-v.fund)} R</b></span><span>Sharpe <b>${(v.sharpe || 0).toFixed(2)}</b></span><span>Sortino <b>${(v.sortino || 0).toFixed(2)}</b></span><span>Recovery-Faktor <b>${(v.rf || 0).toFixed(2)}</b></span><span>t-Wert <b>${v.t.toFixed(2)}</b></span></div>
         ${tab('Training / Validierung / Test (60/20/20)', R.seg, ['Training', 'Validierung', 'Test'])}${tab('Walk-Forward: je Quartal (feste Regeln)', R.q, Object.keys(R.q).sort())}
         ${tab('Nach Stufe', R.grade, ['A+', 'A'])}${tab('Nach Score', R.score, ['70–79', '80–89', '90–100'])}${tab('Long / Short', R.dir, ['Long', 'Short'])}${tab('Nach BTC-Regime', R.regime, ['Bull', 'Seitwärts', 'Bär'])}
         <h4>Alle Setups ohne Risiko-Limits (Schatten) – bringen Stufen und Warnungen etwas?</h4><div class="scroll"><table class="st">${btHead}${['A+', 'A', 'B'].filter(k => R.sh.grade[k]).map(k => srowB('Stufe ' + k, R.sh.grade[k])).join('')}${['70–79', '80–89', '90–100', '< 70'].filter(k => R.sh.score[k]).map(k => srowB('Score ' + k, R.sh.score[k])).join('')}</table></div>

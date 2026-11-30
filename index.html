@@ -178,7 +178,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Hirn: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Swing-Modus nach Handbuch: Trend Daily, Struktur/Setup 4H, Einstieg 1H, max. 7 Tage Haltedauer · Zwei Strategien parallel: Standard-Engine (Multi-Timeframe-Confluence: Trend-Pullback, EMA-Bounce, Breakout-Retest, Liquidity Sweep, Squeeze) und Fibonacci (eigene Statistik) · Stop hinter dem Swing-Tief/-Hoch + ATR-Puffer · Portfolio-Heat: max. 4 offene Trades, korrelierte Märkte nicht doppelt in dieselbe Richtung · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Swing-Modus nach Handbuch: Trend Daily, Struktur/Setup 4H, Einstieg 1H, max. 7 Tage Haltedauer · Signale: Standard-Engine (Multi-Timeframe-Confluence: Trend-Pullback, EMA-Bounce, Breakout-Retest, Liquidity Sweep, Squeeze) · Fibonacci läuft nur zur Beobachtung mit (Backtest 730 Tage negativ), ohne Signale · Stop hinter dem Swing-Tief/-Hoch + ATR-Puffer · Portfolio-Heat: max. 4 offene Trades, korrelierte Märkte nicht doppelt in dieselbe Richtung · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <div class="btp" id="btp" hidden></div>
@@ -200,7 +200,8 @@ const TFS = { e: 3600000, m: 14400000, t: 86400000 };
 const LIM = { e: 1000, m: 700, t: 500 };
 const ROLE = { '1h': 'e', '4h': 'm', '1d': 't' };
 const CFG = {
-  threshold: 70, dominance: 20, confirm: 2,   // Mindest-Score (Handbuch Teil 19: 70–79 = gutes Setup)
+  threshold: 70, dominance: 20, confirm: 2,
+  fibLive: false,   // Fibonacci: Backtest 730 Tage (30.11.2024–30.11.2026) negativ (−0,13 R, PF 0,78) → nur Beobachtung, keine Live-Signale   // Mindest-Score (Handbuch Teil 19: 70–79 = gutes Setup)
   fee: 0.0005,          // Taker-Gebühr pro Seite (Binance Futures Standard)
   slip: 0.0001,         // angenommene Slippage pro Market-Order
   maxCostR: 0.4,        // Gebühren+Slippage dürfen max. 0.4R kosten → bestimmt Mindest-Stop
@@ -751,7 +752,7 @@ function evaluate(sym) {
     const r = fr[dir];
     const ok = !X.gate.length && r.setup && r.sc >= FIB.threshold && r.d > 0.5 * A.A5 && r.d < 2.5 * A.A5;
     X.armF[dir] = ok ? X.armF[dir] + 1 : 0;
-    if (ok && X.armF[dir] >= CFG.confirm && !busyF && T >= X.coolF) { const h = heat(sym, dir, 'fib'); if (h) { X.fsc.skip = 'Portfolio-Heat: ' + h; continue; } fire(sym, dir, r, A, { strat: 'fib', d: r.d }); break; }
+    if (CFG.fibLive && ok && X.armF[dir] >= CFG.confirm && !busyF && T >= X.coolF) { const h = heat(sym, dir, 'fib'); if (h) { X.fsc.skip = 'Portfolio-Heat: ' + h; continue; } fire(sym, dir, r, A, { strat: 'fib', d: r.d }); break; }
   }
 }
 
@@ -908,7 +909,7 @@ const BT_VARIANTS = [
   { key: 'fibE', name: 'E · Fib + Trend + Cluster/Confluence', trend: true, need: ['clusterConf'] },
   { key: 'fibF', name: 'F · Fib + Trend + CVD', trend: true, need: ['cvd'] },
   { key: 'fibG', name: 'G · Fib + Trend + MACD', trend: true, need: ['macdOk'] },
-  { key: 'fib', name: 'H · Fibonacci voll (Live-Strategie)', full: true }
+  { key: 'fib', name: 'H · Fibonacci voll (live nur Beobachtung)', full: true }
 ];
 let btAbort = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1297,7 +1298,7 @@ function renderTop() {
     ag.title = 'Zeit seit dem letzten Trade auf Binance';
     
     const paused = x.gate && x.gate.length;
-    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>${fibTxt(x)}`;
+    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib (nur Beobachtung) <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>${fibTxt(x)}`;
     $('na-' + s).style.display = x.ok ? 'none' : 'flex';
   }
 }
@@ -1677,10 +1678,10 @@ const brain = (() => {
     $('btOut').innerHTML = `
       <p class="note">Zeitraum ${new Date(res.startT).toLocaleDateString('de-CH')} – ${new Date(res.endT).toLocaleDateString('de-CH')} (${res.days} Tage) · ${res.syms.map(s => NAME[s] + ' ' + (res.info[s] ? (res.info[s].note || (res.info[s].bars + ' Kerzen' + (res.info[s].gaps ? ', ' + res.info[s].gaps + ' Lücken' : ''))) : '')).join(' · ')}</p>
       <div class="btv ${ccls}"><b>Standard-Engine (Handbuch, live):</b> ${ctxt}</div>
-      <div class="btv ${cls}"><b>Fibonacci voll (Live-Strategie):</b> ${txt}</div>
+      <div class="btv ${cls}"><b>Fibonacci voll (live abgeschaltet, nur Beobachtung):</b> ${txt}</div>
       <h3>Alle Varianten · netto nach Gebühren und Slippage, in R</h3>
       <div class="scroll"><table class="st">${HEAD.replace('<th>Gruppe</th>', '<th>Variante</th>').replace('<th>t-Wert</th>', '<th>t-Wert</th><th>Test: Erwartung</th><th>Test: PF</th>')}${res.variants.map(x => row(`<button class="lnk${x.key === sel ? ' on' : ''}" data-k="${x.key}">${esc(x.name)}</button>`, x.all).replace('</tr>', `<td class="${x.seg.Test && x.seg.Test.exp > 0 ? 'pos' : x.seg.Test && x.seg.Test.exp < 0 ? 'neg' : ''}">${x.seg.Test && x.seg.Test.n ? sg(x.seg.Test.exp) + ' R (' + x.seg.Test.n + ')' : '–'}</td><td>${x.seg.Test && x.seg.Test.n ? pf(x.seg.Test.pf) : '–'}</td></tr>`)).join('')}</table></div>
-      <p class="note">So liest du die Tabelle: A ist die Vergleichsbasis (reines Fibonacci). B–G fügen je einen Baustein hinzu – nur wenn eine Variante besser ist als B, bringt ihr Baustein etwas. H ist die Strategie, die live läuft. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
+      <p class="note">So liest du die Tabelle: A ist die Vergleichsbasis (reines Fibonacci). B–G fügen je einen Baustein hinzu – nur wenn eine Variante besser ist als B, bringt ihr Baustein etwas. H ist die volle Fibonacci-Strategie (live abgeschaltet, nur Beobachtung). Live laufen nur Signale der Standard-Engine. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
       <h3>Kapitalkurve (kumuliert, R)</h3>${curve()}
       <h3>Details: ${esc(v.name)} <span class="note">(Variante in der Tabelle oben anklicken)</span></h3>
       <div class="kpi"><span>Gesamtrendite bei 1 % Risiko <b>${v.all.n ? (v.all.ret >= 0 ? '+' : '') + (v.all.ret * 100).toFixed(1) + ' %' : '–'}</b></span><span>Max. Drawdown <b>${v.all.n ? (v.all.ddPct * 100).toFixed(1) + ' %' : '–'}</b></span><span>Ø Gewinn : Ø Verlust <b>${v.all.rr ? v.all.rr.toFixed(2) : '–'}</b></span><span>Sharpe pro Trade <b>${v.all.n > 1 ? v.all.sharpe.toFixed(2) : '–'}</b></span><span>Sortino pro Trade <b>${v.all.n ? v.all.sortino.toFixed(2) : '–'}</b></span></div>

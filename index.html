@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scalp Bot</title>
+<title>Swing Bot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js" integrity="sha384-JZigAjwiaZtkUbA44CWkPaT3iBb/mU5pO6QOANp+OqHd4q+1+7MG1kzp2OOP9ZfP" crossorigin="anonymous"></script>
@@ -150,7 +150,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Scalp Bot<small>BTC · ETH · Gold · Silber · Binance Futures</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 15m / 1h / 4h</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -165,12 +165,12 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
   </section>
 
   <section>
-    <h2>Charts · 1 Minute</h2>
+    <h2>Charts · 15 Minuten</h2>
     <div class="grid4" id="charts"></div>
   </section>
 
   <section>
-    <h2>Trades heute <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
+    <h2>Trades · letzte 7 Tage <span class="n" id="nLog">0</span><span class="sum" id="sum"></span></h2>
     <div class="logwrap" id="log"></div>
   </section>
 
@@ -178,7 +178,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Hirn: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Zwei Strategien laufen parallel: Standard-Engine und Fibonacci (eigene Statistik) · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Swing-Modus: Einstieg 15m, Struktur 1h, Trend 4h, max. 72 h Haltedauer · Zwei Strategien parallel: Standard-Engine und Fibonacci (eigene Statistik) · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <div class="btp" id="btp" hidden></div>
@@ -193,14 +193,18 @@ const WSP = 'wss://fstream.binance.com/public/stream?streams=';
 const WSF = 'wss://data-stream.binance.vision/stream?streams=';
 const SPOT_ALT = { BTCUSDT: 'BTCUSDT', ETHUSDT: 'ETHUSDT', XAUUSDT: 'PAXGUSDT' };
 const FROM_SPOT = { PAXGUSDT: 'XAUUSDT' };
-const TFS = { '1m': 60000, '5m': 300000, '15m': 900000 };
-const LIM = { '1m': 1500, '5m': 500, '15m': 300 };
+/* SWING-MODUS: drei Rollen statt fester Zeitrahmen.
+   e = Einstieg/Trigger, m = Struktur (Fib-Impuls, ATR für Stops), t = Trend */
+const TF = { e: '15m', m: '1h', t: '4h' };
+const TFS = { e: 900000, m: 3600000, t: 14400000 };
+const LIM = { e: 1000, m: 600, t: 400 };
+const ROLE = { '15m': 'e', '1h': 'm', '4h': 't' };
 const CFG = {
   threshold: 78, dominance: 20, confirm: 2,
   fee: 0.0005,          // Taker-Gebühr pro Seite (Binance Futures Standard)
   slip: 0.0001,         // angenommene Slippage pro Market-Order
   maxCostR: 0.4,        // Gebühren+Slippage dürfen max. 0.4R kosten → bestimmt Mindest-Stop
-  maxHold: 30 * 60000, cooldown: 5 * 60000,
+  maxHold: 72 * 3600000, cooldown: 2 * 3600000,   // Swing: max. 72 h halten, 2 h Pause pro Asset nach einem Trade
   fillDelay: 10000,     // Annahme: du steigst 10 s nach dem Signal ein
   missR: 0.3,           // Ausführung >0.3R schlechter als Signalpreis = Entry verpasst
   staleTrade: 10000, staleBook: 5000, staleWs: 3000, maxLag: 2000, warmup: 5000
@@ -211,7 +215,7 @@ let off = 0, offOk = false, lat = 0, trades = [], started = false, seq = 0, eval
 const diag = { rest: 'prüfe', restErr: '', time: 'prüfe', wsM: 'prüfe', wsP: 'prüfe', wsF: 'aus', tries: { m: 0, p: 0 }, src: {}, bad: 0, dup: 0, gaps: 0, reloads: 0 };
 const S = {}, rate = {}, snap = {};
 for (const s of SYMS) {
-  S[s] = { sym: s, ok: true, tradable: true, status: '', c: { '1m': [], '5m': [], '15m': [] }, tr: [], liq: [], imb: 0, bookT: 0,
+  S[s] = { sym: s, ok: true, tradable: true, status: '', c: { e: [], m: [], t: [] }, tr: [], liq: [], imb: 0, bookT: 0,
     fund: 0, price: 0, tick: 0.01, last: 0, lastA: 0, lag: 0, live: '', since: 0, cool: 0, coolF: 0, ready: false, arm: { 1: 0, '-1': 0 }, armF: { 1: 0, '-1': 0 }, fsc: { l: 0, s: 0, wl: [], ws: [], leg: null },
     sc: { l: 0, s: 0, wl: [], ws: [] }, ind: null, gate: ['lädt'], reloadAt: 0 };
   rate[s] = { t: 0, b: 0, k: 0, x: 0 }; snap[s] = { t: 0, b: 0, k: 0, x: 0 };
@@ -244,18 +248,18 @@ async function loadSym(s, onlyFutures) {
   diag.src[s] = diag.src[s] || {};
   for (const tf in TFS) {
     try {
-      const arr = (await j(`/fapi/v1/klines?symbol=${s}&interval=${tf}&limit=${LIM[tf]}`)).map(pk).filter(validK);
+      const arr = (await j(`/fapi/v1/klines?symbol=${s}&interval=${TF[tf]}&limit=${LIM[tf]}`)).map(pk).filter(validK);
       if (arr.length) { S[s].c[tf] = arr; diag.src[s][tf] = 'Futures'; diag.rest = 'ok'; }
     } catch (e) {
       diag.restErr = e.message; if (diag.rest !== 'ok') diag.rest = 'fehler';
       const alt = SPOT_ALT[s];
       if (!onlyFutures && alt && !S[s].c[tf].length) {
-        try { S[s].c[tf] = (await j(`${SPOT_REST}/api/v3/klines?symbol=${alt}&interval=${tf}&limit=${Math.min(1000, LIM[tf])}`)).map(pk).filter(validK); diag.src[s][tf] = 'Spot-Ersatz'; }
+        try { S[s].c[tf] = (await j(`${SPOT_REST}/api/v3/klines?symbol=${alt}&interval=${TF[tf]}&limit=${Math.min(1000, LIM[tf])}`)).map(pk).filter(validK); diag.src[s][tf] = 'Spot-Ersatz'; }
         catch (x) { diag.src[s][tf] = 'baut live auf'; }
       } else if (!S[s].c[tf].length) diag.src[s][tf] = 'baut live auf';
     }
   }
-  const c = S[s].c['1m'];
+  const c = S[s].c.e;
   if (c.length && !S[s].price) S[s].price = c[c.length - 1].c;
   post('hist', { sym: s, c: c.map(k => ({ t: k.t, o: k.o, h: k.h, l: k.l, c: k.c })) });
 }
@@ -272,7 +276,7 @@ function open(kind) {
   for (const s of SYMS) {
     if (!S[s].ok) continue;
     const l = s.toLowerCase();
-    if (kind === 'm') list.push(l + '@aggTrade', l + '@kline_1m', l + '@kline_5m', l + '@kline_15m', l + '@markPrice@1s', l + '@forceOrder');
+    if (kind === 'm') list.push(l + '@aggTrade', l + '@kline_' + TF.e, l + '@kline_' + TF.m, l + '@kline_' + TF.t, l + '@markPrice@1s', l + '@forceOrder');
     else list.push(l + '@depth20@500ms');
   }
   if (!list.length) return;
@@ -299,7 +303,7 @@ function schedule(kind) {
 function openFallback() {
   if (conn.f) return;
   const list = [];
-  for (const s in SPOT_ALT) { const l = SPOT_ALT[s].toLowerCase(); list.push(l + '@aggTrade', l + '@kline_1m', l + '@kline_5m', l + '@kline_15m', l + '@depth20@1000ms'); }
+  for (const s in SPOT_ALT) { const l = SPOT_ALT[s].toLowerCase(); list.push(l + '@aggTrade', l + '@kline_' + TF.e, l + '@kline_' + TF.m, l + '@kline_' + TF.t, l + '@depth20@1000ms'); }
   let ws; try { ws = new WebSocket(WSF + list.join('/')); } catch (e) { return; }
   conn.f = ws; diag.wsF = 'verbinde';
   ws.onmessage = e => {
@@ -338,15 +342,15 @@ function handle(st, d, src) {
     if (fin(+d.E)) X.lag = X.lag * 0.9 + Math.max(0, now() - d.E) * 0.1;
     X.price = p; X.last = T;
     tradeCandle(X, p, q, T, !d.m);
-    const sec = Math.floor(T / 1000) * 1000, lb = X.tr[X.tr.length - 1];   // Orderflow in 1-s-Blöcken: Speicher begrenzt
+    const sec = Math.floor(T / 60000) * 60000, lb = X.tr[X.tr.length - 1];   // Orderflow in 1-min-Blöcken: Speicher begrenzt
     if (lb && lb.t === sec) lb.d += d.m ? -q : q; else X.tr.push({ t: sec, d: d.m ? -q : q });
     rate[sym].t++; manage(sym, p, now());
   } else if (t.startsWith('kline')) {
     const k = d.k, c = { t: +k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c, v: +k.v, bv: +k.V };
     if (!validK(c)) { diag.bad++; return; }
-    if (X.c[k.i]) merge(X.c[k.i], c);
+    const role = ROLE[k.i]; if (role && X.c[role]) merge(X.c[role], c);
     rate[sym].k++; X.lastK = Date.now();
-    if (k.i === '1m') post('k', { sym, k: { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c } });
+    if (role === 'e') post('k', { sym, k: { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c } });
   } else if (t === 'markPrice') {
     if (fin(+d.r)) X.fund = +d.r; rate[sym].x++;
   } else if (t === 'forceOrder') {
@@ -423,9 +427,7 @@ function boll(cl, n, k) {      // SMA ± k·Standardabweichung (Population)
   return { up, lo, w };
 }
 function vwapBand(c1, T) {     // Session-VWAP ab 00:00 UTC (davor rollierend 240 min) + volumengewichtete Std.-Abw.
-  const day = Math.floor(T / 86400000) * 86400000;
-  let from = c1.length; while (from > 0 && c1[from - 1].t >= day) from--;
-  if (c1.length - from < 30) from = Math.max(0, c1.length - 240);
+  let from = c1.length; while (from > 0 && c1[from - 1].t >= T - 86400000) from--;   // Swing: rollierender 24-h-VWAP
   let pv = 0, v = 0, p2 = 0;
   for (let x = from; x < c1.length; x++) { const tp = (c1[x].h + c1[x].l + c1[x].c) / 3; pv += tp * c1[x].v; p2 += tp * tp * c1[x].v; v += c1[x].v; }
   if (!v) { const c = c1[c1.length - 1].c; return { vw: c, sd: 0 }; }
@@ -448,9 +450,9 @@ function gate(X, T) {
   if (n - X.since < CFG.warmup) g.push('Aufwärmphase nach (Re-)Connect');
   for (const tf in TFS) {
     const a = X.c[tf], ms = TFS[tf];
-    if (a.length < 60) { g.push('zu wenig Kerzen ' + tf); continue; }
+    if (a.length < 60) { g.push('zu wenig Kerzen ' + TF[tf]); continue; }
     if (!continuous(a, ms, 150) || a[a.length - 1].t < Math.floor(T / ms) * ms - ms) {
-      g.push('Datenlücke ' + tf); diag.gaps++;
+      g.push('Datenlücke ' + TF[tf]); diag.gaps++;
       if (n > X.reloadAt) { X.reloadAt = n + 60000; diag.reloads++; loadSym(X.sym, true); }
     }
   }
@@ -460,7 +462,7 @@ function gate(X, T) {
 /* ---------- Analyse ---------- */
 function analyse(X, T) {
   const P = X.price;
-  const m1 = closed(X.c['1m'], 60000, T), m5 = closed(X.c['5m'], 300000, T), m15 = closed(X.c['15m'], 900000, T);
+  const m1 = closed(X.c.e, TFS.e, T), m5 = closed(X.c.m, TFS.m, T), m15 = closed(X.c.t, TFS.t, T);   // Namen historisch: m1=Einstieg, m5=Struktur, m15=Trend
   if (m1.length < 100 || m5.length < 140 || m15.length < 60 || !P) return null;
   const a1 = m1.slice(-300), c1 = a1.map(x => x.c), L1 = c1.length - 1;
   const c5 = m5.map(x => x.c), L5 = c5.length - 1, c15 = m15.map(x => x.c), L15 = c15.length - 1;
@@ -472,16 +474,16 @@ function analyse(X, T) {
   const sq = hist.length ? hist.filter(x => x < bb.w[L5 - 1]).length / hist.length : 1;
   let kc = false;   // TTM-Squeeze: Bollinger (20,2) innerhalb Keltner (EMA20 ± 1.5·ATR) in den 6 Kerzen vor dem Ausbruch
   for (let i = L5 - 6; i < L5; i++) if (bb.up[i] < e20b[i] + 1.5 * at5[i] && bb.lo[i] > e20b[i] - 1.5 * at5[i]) kc = true;
-  const VB = vwapBand(closed(X.c['1m'], 60000, T), T), vw = VB.vw, vsd = VB.sd;
+  const VB = vwapBand(m1, T), vw = VB.vw, vsd = VB.sd;
   let f60 = 0, f300 = 0;
-  for (let i = X.tr.length - 1; i >= 0; i--) { const x = X.tr[i]; if (x.t < T - 300000) break; f300 += x.d; if (x.t >= T - 60000) f60 += x.d; }
+  for (let i = X.tr.length - 1; i >= 0; i--) { const x = X.tr[i]; if (x.t < T - TFS.m) break; f300 += x.d; if (x.t >= T - TFS.e) f60 += x.d; }   // Orderflow: letzte Einstiegskerze / letzte Stunde
   const vAvg = a1.slice(-30).reduce((s, x) => s + x.v, 0) / 30 || 1;
   const k5 = m5[L5], v20 = m5.slice(L5 - 20, L5).reduce((s, x) => s + x.v, 0) / 20 || 1;
   let lL = 0, lS = 0;
-  for (const q of X.liq) if (q.t > T - 300000) { if (q.side === 'SELL') lL += q.n; else lS += q.n; }
+  for (const q of X.liq) if (q.t > T - TFS.m) { if (q.side === 'SELL') lL += q.n; else lS += q.n; }
   const e200 = ema(c15, 200), e50b = ema(c5, 50), A15 = atr(m15, 14)[L15];
   return { P, vsd, kc, m5, m15, e200, e50b, A15, a1, c1, L1, c5, L5, c15, L15, e9a, e21a, r1, e9b, e21b, A5, D5, e50, slope15, bb, sq, vw,
-    n60: f60 / vAvg, n300: f300 / (5 * vAvg), rv: k5.v / v20, vd5: k5.v ? (2 * k5.bv - k5.v) / k5.v : 0, lL, lS, fund: X.fund, imb: X.imb };
+    n60: f60 / vAvg, n300: f300 / (TFS.m / TFS.e * vAvg), rv: k5.v / v20, vd5: k5.v ? (2 * k5.bv - k5.v) / k5.v : 0, lL, lS, fund: X.fund, imb: X.imb };
 }
 function score(A, dir) {
   const why = []; let sc = 0;
@@ -489,8 +491,8 @@ function score(A, dir) {
   const tr15 = dir * (P - e50[L15]) > 0 && dir * slope15 > 0;
   const tr5 = dir * (e9b[L5] - e21b[L5]) > 0;
   const tr1 = dir * (e9a[L1] - e21a[L1]) > 0;
-  if (tr15) { sc += 10; why.push('15m-Trend ' + (dir > 0 ? '↑' : '↓')); }
-  if (tr5) { sc += 8; why.push('5m EMA 9/21'); }
+  if (tr15) { sc += 10; why.push('4h-Trend ' + (dir > 0 ? '↑' : '↓')); }
+  if (tr5) { sc += 8; why.push('1h EMA 9/21'); }
   if (tr1) sc += 7;
   const ext = A.vsd ? dir * (P - vw) / A.vsd : 0, vwOk = dir * (P - vw) > 0;   // Abstand in VWAP-Standardabweichungen
   if (vwOk) { sc += ext < 2.5 ? 10 : 4; why.push(dir > 0 ? 'über VWAP' : 'unter VWAP'); }
@@ -501,7 +503,7 @@ function score(A, dir) {
   const f1 = dir * A.n60, f5 = dir * A.n300, vd = dir * A.vd5;
   sc += 7 * clamp(f1 / 0.6, 0, 1) + 7 * clamp(f5 / 0.5, 0, 1) + 6 * clamp(vd / 0.3, 0, 1);
   if (f1 > 0.15) why.push('CVD ' + (dir > 0 ? 'Käufer' : 'Verkäufer'));
-  if (vd > 0.1) why.push('Volume Delta 5m');
+  if (vd > 0.1) why.push('Volume Delta 1h');
   const ib = dir * A.imb; sc += 10 * clamp(ib / 0.4, 0, 1);
   if (ib > 0.12) why.push('Orderbuch ' + Math.round(50 + 50 * Math.abs(A.imb)) + '%');
   sc += 10 * clamp(A.rv - 1, 0, 1);
@@ -514,14 +516,14 @@ function score(A, dir) {
   const diOk = dir > 0 ? D5.pdi > D5.mdi : D5.mdi > D5.pdi;
   let setup = null;
   if (tr15 && tr5 && vwOk && ext < 2.5 && pull && reclaim && f1 > 0 && D5.adx >= 18 && diOk) setup = 'Trend-Pullback';
-  const brk = dir > 0 ? c5[L5] > bb.up[L5] : c5[L5] < bb.lo[L5];   // abgeschlossene 5m-Kerze ausserhalb Band
+  const brk = dir > 0 ? c5[L5] > bb.up[L5] : c5[L5] < bb.lo[L5];   // abgeschlossene 1h-Kerze ausserhalb Band
   const holds = dir > 0 ? P > bb.up[L5] - 0.2 * A5 : P < bb.lo[L5] + 0.2 * A5; // Kurs hält den Ausbruch
   if (!setup && A.kc && brk && holds && A.rv >= 1.8 && f1 > 0.3 && vd > 0 && (dir * (P - e50[L15]) > 0 || dir * slope15 > 0)) setup = 'Squeeze-Ausbruch';
   return { sc, why, setup };
 }
 /* ---------- Fibonacci-Strategie (läuft parallel, eigene Statistik) ----------
    Impuls auf abgeschlossenen Kerzen (Swing-Tief → Swing-Hoch bzw. umgekehrt), Korrektur in 38,2–78,6 %,
-   Ablehnungskerze im 1m, 15m-Trend in Trade-Richtung. Bestätigung: Cluster, EMA/VWAP-Confluence, Volumen, RSI, CVD. */
+   Ablehnungskerze im 15m, 4h-Trend in Trade-Richtung (Impuls auf 1h). Bestätigung: Cluster, EMA/VWAP-Confluence, Volumen, RSI, CVD. */
 const FIB = { threshold: 75, minLeg: 3, maxLeg: 15, maxAge: 24, look: 36 };
 const FIBLBL = [[0.382, '38,2 %'], [0.5, '50 %'], [0.618, '61,8 %'], [0.786, '78,6 %']];
 function isPivot(c, i, k, hi) {
@@ -531,7 +533,7 @@ function isPivot(c, i, k, hi) {
 }
 function fibLeg(c, dir, atrv, why) {   // letzte Impulsbewegung in Richtung dir, danach laufende Korrektur (why.r = Grund, wenn keiner)
   const n = c.length, K = 3, W = why || {};
-  W.r = 'kein bestätigter Swing in den letzten 2 h';
+  W.r = 'kein bestätigter Swing in den letzten 24 h';
   for (let iE = n - 1 - K; iE >= Math.max(K, n - 1 - K - FIB.maxAge); iE--) {
     if (!isPivot(c, iE, K, dir > 0)) continue;
     const E = dir > 0 ? c[iE].h : c[iE].l;
@@ -604,12 +606,12 @@ function fibScore(X, A, dir) {
   const { sc, valid } = fibDecide(p, FIB_FULL), why = [];
   const pc = Math.round(p.depth * 100) + ' %';
   const status = p.depth > 0.786 ? 'Korrektur ' + pc + ' – über 78,6 %, ungültig' : !p.inZone ? 'Korrektur ' + pc + ' – wartet auf 38,2 %'
-    : !p.tr15 ? 'Korrektur ' + pc + ' – kein 15m-Trend' : !p.react ? 'in Zone (' + pc + ') – wartet auf Ablehnungskerze'
+    : !p.tr15 ? 'Korrektur ' + pc + ' – kein 4h-Trend' : !p.react ? 'in Zone (' + pc + ') – wartet auf Ablehnungskerze'
     : p.chase > 1.2 ? 'schon gelaufen – nicht nachjagen' : sc < FIB.threshold ? 'Setup da, Score ' + sc + ' < ' + FIB.threshold : 'Setup gültig';
-  if (p.tr15) why.push('15m-Trend ' + (dir > 0 ? '↑' : '↓'));
+  if (p.tr15) why.push('4h-Trend ' + (dir > 0 ? '↑' : '↓'));
   if (p.zoneScore === 20) why.push('Golden Zone ' + p.lvl[1]); else if (p.zoneScore) why.push('Fib ' + p.lvl[1]);
   if (p.react) why.push(p.engulf ? 'Engulfing in der Zone' : 'Ablehnungskerze');
-  if (p.cluster) why.push('Fib-Cluster 15m');
+  if (p.cluster) why.push('Fib-Cluster 4h');
   if (p.conf) why.push('EMA50/VWAP in Zone');
   if (p.volOk) why.push('Volumen fällt in Korrektur');
   if (p.rsiOk) why.push('RSI dreht');
@@ -691,7 +693,7 @@ function manage(sym, p, T) {
     }
     if (t.hit[2]) finish(t, t.tp[2], T, 'TP3');
     else if (t.dir * (p - t.sl) <= 0) finish(t, t.sl, T, t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL');
-    else if (T - t.t > CFG.maxHold) finish(t, p, T, 'Zeit (30 min)');
+    else if (T - t.t > CFG.maxHold) finish(t, p, T, 'Zeit (72 h)');
   }
 }
 function finish(t, px, T, why) {
@@ -721,11 +723,11 @@ function result(t, px, why) {
 /* ---------- Takt ---------- */
 function tick() {
   const T = now(), mid = new Date(); mid.setHours(0, 0, 0, 0);
-  trades = trades.filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= mid.getTime());
+  trades = trades.filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 7 * 86400000);   // Swing: offene Trades immer, sonst letzte 7 Tage
   for (const s of SYMS) {
     const X = S[s]; if (!X.ok) continue;
-    while (X.tr.length && X.tr[0].t < T - 360000) X.tr.shift();   // max. 360 Blöcke
-    while (X.liq.length && X.liq[0].t < T - 1800000) X.liq.shift();
+    while (X.tr.length && X.tr[0].t < T - 2 * TFS.m) X.tr.shift();   // max. 120 Blöcke (2 h)
+    while (X.liq.length && X.liq[0].t < T - 2 * TFS.m) X.liq.shift();
     try { evaluate(s); } catch (e) { X.gate = ['Analysefehler: ' + e.message]; }
     if (X.price) manage(s, X.price, T);
     Object.assign(snap[s], rate[s]); rate[s] = { t: 0, b: 0, k: 0, x: 0 };
@@ -740,11 +742,11 @@ function sendState() {
     const X = S[s];
     sc[s] = { l: X.sc.l, s: X.sc.s, wl: X.sc.wl, ws: X.sc.ws, fl: X.fsc.l, fs: X.fsc.s, fleg: X.fsc.leg, fst: X.fsc.st || null, p: X.price, ok: X.ok, rdy: X.ready, ind: X.ind, gate: X.gate,
       age: X.last ? now() - X.last : null, lag: Math.round(X.lag), live: X.live || '–', src: diag.src[s] || {},
-      n1: X.c['1m'].length, n5: X.c['5m'].length, n15: X.c['15m'].length,
-      k: (() => { const L = X.c['1m'][X.c['1m'].length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
+      n1: X.c.e.length, n5: X.c.m.length, n15: X.c.t.length,
+      k: (() => { const L = X.c.e[X.c.e.length - 1]; return L ? { t: L.t, o: L.o, h: L.h, l: L.l, c: L.c } : null; })(),
       kAge: X.lastK ? Date.now() - X.lastK : null };
   }
-  post('state', { T: now(), lat, st: status(), evals, fib: FIB, diag: { rejected: diag.rejected || 0, rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
+  post('state', { T: now(), lat, st: status(), evals, fib: FIB, tf: TF, tfms: TFS, diag: { rejected: diag.rejected || 0, rest: diag.rest, restErr: diag.restErr, time: diag.time, wsM: diag.wsM, wsP: diag.wsP, wsF: diag.wsF, bad: diag.bad, dup: diag.dup, reloads: diag.reloads }, sc, rate: snap, trades, cfg: CFG });
 }
 async function refreshInfo() {
   try {
@@ -762,7 +764,7 @@ async function boot() {
   booting = true;
   await syncTime();
   await refreshInfo();
-  post('meta', { tick: Object.fromEntries(SYMS.map(s => [s, S[s].tick])), ok: Object.fromEntries(SYMS.map(s => [s, S[s].ok])), cfg: CFG });
+  post('meta', { tf: TF, tfms: TFS, tick: Object.fromEntries(SYMS.map(s => [s, S[s].tick])), ok: Object.fromEntries(SYMS.map(s => [s, S[s].ok])), cfg: CFG });
   await loadAll();
   started = true;
   open('m'); open('p');
@@ -785,11 +787,11 @@ onmessage = e => {
 
 /* ===================== BACKTEST =====================
    Läuft in einem eigenen Worker. Nutzt dieselben Funktionen wie live (analyse, score, fibParts, fibDecide, stopDist, result).
-   Historisch nicht verfügbar: Orderbuch, Liquidationen, Funding → 0. CVD aus Taker-Kaufvolumen der 1m-Kerzen. */
+   Historisch nicht verfügbar: Orderbuch, Liquidationen, Funding → 0. CVD aus Taker-Kaufvolumen der 15m-Kerzen. */
 const BT_VARIANTS = [
   { key: 'core', name: 'Standard-Engine', core: true },
   { key: 'fibA', name: 'A · Fib rein (Zone + Ablehnungskerze)' },
-  { key: 'fibB', name: 'B · Fib + Trend 15m', trend: true },
+  { key: 'fibB', name: 'B · Fib + Trend 4h', trend: true },
   { key: 'fibC', name: 'C · Fib + Trend + Volumen', trend: true, need: ['volOk'] },
   { key: 'fibD', name: 'D · Fib + Trend + RSI', trend: true, need: ['rsiOk'] },
   { key: 'fibE', name: 'E · Fib + Trend + Cluster/Confluence', trend: true, need: ['clusterConf'] },
@@ -798,18 +800,18 @@ const BT_VARIANTS = [
 ];
 let btAbort = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function btFetch1m(sym, start, end, prog) {
+async function btFetch(sym, start, end, prog) {   // Einstiegs-Zeitrahmen (15m) direkt laden
   const out = []; let t = start;
   while (t < end) {
     if (btAbort) throw new Error('abgebrochen');
     let arr;
     for (let a = 0; ; a++) {
-      try { arr = await j(`/fapi/v1/klines?symbol=${sym}&interval=1m&startTime=${t}&endTime=${end - 1}&limit=1500`); break; }
+      try { arr = await j(`/fapi/v1/klines?symbol=${sym}&interval=${TF.e}&startTime=${t}&endTime=${end - 1}&limit=1500`); break; }
       catch (e) { if (a >= 4) throw new Error(sym + ': ' + e.message); await sleep(/429|418/.test(e.message) ? 30000 : 2000 * (a + 1)); }
     }
     if (!arr.length) break;
     for (const a of arr) { const k = pk(a); if (validK(k) && (!out.length || k.t > out[out.length - 1].t)) out.push(k); }
-    t = +arr[arr.length - 1][0] + 60000;
+    t = +arr[arr.length - 1][0] + TFS.e;
     prog(Math.min(1, (t - start) / (end - start)));
     await sleep(300);                                   // Binance-Limit schonen
   }
@@ -823,7 +825,7 @@ function btAgg(m1, ms) {
   return out;
 }
 function btRegime(A) { const e = A.e200, L = A.L15, s = (e[L] - e[L - 20]) / A.A15; return s > 1 ? 'Aufwärtstrend' : s < -1 ? 'Abwärtstrend' : 'Seitwärts'; }
-/* Trade-Management auf einer 1m-Kerze. Pessimistisch: liegen Stop und Ziel in derselben Kerze, zählt der Stop. */
+/* Trade-Management auf einer Einstiegskerze (15m). Pessimistisch: liegen Stop und Ziel in derselben Kerze, zählt der Stop. */
 function btBar(t, k, i) {
   if (t.st === 'warte') {
     const fill = k.o * (1 + t.dir * CFG.slip);
@@ -840,34 +842,34 @@ function btBar(t, k, i) {
     if (x === 1) t.sl = t.tp[0];
   }
   if (t.hit[2]) return btClose(t, t.tp[2], k.t, 'TP3');
-  if (i - t.bar0 >= 30) return btClose(t, k.c, k.t, 'Zeit (30 min)');
+  if (i - t.bar0 >= CFG.maxHold / TFS.e) return btClose(t, k.c, k.t + TFS.e, 'Zeit (72 h)');
   return false;
 }
 function btClose(t, px, T, why) {
   t.st = 'zu'; t.exit = px; t.ct = T; t.res = why.replace(' (Gap)', '');
   const r = result(t, px, why.replace(' (Gap)', ''));
-  t.r = r.f.net; t.re = r.e.net; t.cost = r.f.cost; t.hold = Math.round((T - t.t) / 60000);
+  t.r = r.f.net; t.re = r.e.net; t.cost = r.f.cost; t.hold = Math.round((T - t.t) / 60000);   // Minuten
   return true;
 }
 async function btSymbol(sym, m1, startT, endT, prog) {
-  const m5 = btAgg(m1, 300000), m15 = btAgg(m1, 900000);
+  const m5 = btAgg(m1, TFS.m), m15 = btAgg(m1, TFS.t);   // m1 = 15m-Einstiegskerzen, m5 = 1h, m15 = 4h
   const X = { sym, c: {}, tr: [], liq: [], imb: 0, fund: 0, price: 0 };
   const done = [], open = {}, cool = {};
   let p5 = 0, p15 = 0, gaps = 0;
   const span = endT - startT, seg = t => t < startT + 0.6 * span ? 'Training' : t < startT + 0.8 * span ? 'Validierung' : 'Test';
   for (let i = 1; i < m1.length; i++) {
     if (btAbort) throw new Error('abgebrochen');
-    const k = m1[i], T = k.t + 60000;
-    if (k.t - m1[i - 1].t > 60000) gaps++;
+    const k = m1[i], T = k.t + TFS.e;
+    if (k.t - m1[i - 1].t > TFS.e) gaps++;
     for (const key in open) if (btBar(open[key], k, i)) { done.push(open[key]); cool[key] = T + CFG.cooldown; delete open[key]; }
-    while (p5 < m5.length && m5[p5].t + 300000 <= T) p5++;
-    while (p15 < m15.length && m15[p15].t + 900000 <= T) p15++;
+    while (p5 < m5.length && m5[p5].t + TFS.m <= T) p5++;
+    while (p15 < m15.length && m15[p15].t + TFS.t <= T) p15++;
     if (k.t < startT || p5 < 150 || p15 < 210 || i < 300) continue;
-    X.c['1m'] = m1.slice(Math.max(0, i - 1499), i + 1);
-    X.c['5m'] = m5.slice(Math.max(0, p5 - 300), p5);
-    X.c['15m'] = m15.slice(Math.max(0, p15 - 300), p15);
+    X.c.e = m1.slice(Math.max(0, i - 499), i + 1);
+    X.c.m = m5.slice(Math.max(0, p5 - 300), p5);
+    X.c.t = m15.slice(Math.max(0, p15 - 300), p15);
     X.price = k.c;
-    X.tr = m1.slice(Math.max(0, i - 5), i + 1).map(b => ({ t: b.t, d: 2 * b.bv - b.v }));   // CVD aus Taker-Volumen
+    X.tr = m1.slice(Math.max(0, i - 4), i + 1).map(b => ({ t: b.t, d: 2 * b.bv - b.v }));   // CVD aus Taker-Volumen (letzte Kerze / letzte Stunde)
     let A; try { A = analyse(X, T); } catch (e) { continue; }
     if (!A) continue;
     const P = k.c, plan = (v, dir, sc, setup, optD) => {
@@ -877,7 +879,7 @@ async function btSymbol(sym, m1, startT, endT, prog) {
       open[v.key] = { v: v.key, sym, dir, t: T, entry: P, d, sl: P - dir * d, sl0: P - dir * d, tp: [1, 2, 3].map(x => P + dir * x * d),
         hit: [0, 0, 0], st: 'warte', fill: null, be: false, score: sc, setup, regime: btRegime(A), seg: seg(T), bar0: i + 1 };
     };
-    // Standard-Engine (Bestätigung: 1 Minute statt 2 Sekunden)
+    // Standard-Engine (Bestätigung: 1 Kerze statt 2 Sekunden)
     const cs = { 1: score(A, 1), '-1': score(A, -1) };
     for (const dir of [1, -1]) { const q = cs[dir]; if (q.setup && q.sc >= CFG.threshold && q.sc >= cs[-dir].sc + CFG.dominance) { plan(BT_VARIANTS[0], dir, q.sc, q.setup); break; } }
     // Fibonacci-Varianten
@@ -889,9 +891,9 @@ async function btSymbol(sym, m1, startT, endT, prog) {
         if (dcs.valid && p.d > 0.5 * A.A5 && p.d < 2.2 * A.A5 && (!best || dcs.sc > best.sc)) best = { dir, sc: dcs.sc, d: p.d, lvl: p.lvl[1] }; }
       if (best) plan(v, best.dir, best.sc, 'Fibonacci ' + best.lvl, best.d);
     }
-    if (i % 3000 === 0) { prog(i / m1.length); await sleep(0); }
+    if (i % 500 === 0) { prog(i / m1.length); await sleep(0); }
   }
-  for (const key in open) { const t = open[key]; if (t.st === 'aktiv') { btClose(t, m1[m1.length - 1].c, m1[m1.length - 1].t + 60000, 'Ende Testzeitraum'); done.push(t); } }
+  for (const key in open) { const t = open[key]; if (t.st === 'aktiv') { btClose(t, m1[m1.length - 1].c, m1[m1.length - 1].t + TFS.e, 'Ende Testzeitraum'); done.push(t); } }
   return { trades: done, gaps, bars: m1.length };
 }
 function btStats(list) {
@@ -920,15 +922,15 @@ function btRobust(list) {
   return { expLo: q(exps, 0.05), expHi: q(exps, 0.95), pNeg: exps.filter(x => x <= 0).length / exps.length, dd50: q(dds, 0.5), dd95: q(dds, 0.95), streak95: q(streaks, 0.95) };
 }
 async function backtest(m) {
-  const days = Math.max(3, Math.min(120, +m.days || 30)), syms = (m.syms || SYMS).filter(s => SYMS.includes(s));
+  const days = Math.max(30, Math.min(730, +m.days || 180)), syms = (m.syms || SYMS).filter(s => SYMS.includes(s));
   await syncTime();
-  const endT = Math.floor(now() / 60000) * 60000, startT = endT - days * 86400000, warm = 4 * 86400000;
+  const endT = Math.floor(now() / TFS.e) * TFS.e, startT = endT - days * 86400000, warm = 70 * 86400000;   // Vorlauf: 4h-EMA200 + 300 Trendkerzen
   const all = [], info = {};
   for (let si = 0; si < syms.length; si++) {
     const s = syms[si];
     post('bt', { phase: 'load', sym: s, i: si, n: syms.length, p: 0 });
-    const m1 = await btFetch1m(s, startT - warm, endT, p => post('bt', { phase: 'load', sym: s, i: si, n: syms.length, p }));
-    if (m1.length < 5000) { info[s] = { bars: m1.length, note: 'zu wenig Daten' }; continue; }
+    const m1 = await btFetch(s, startT - warm, endT, p => post('bt', { phase: 'load', sym: s, i: si, n: syms.length, p }));
+    if (m1.length < 2000) { info[s] = { bars: m1.length, note: 'zu wenig Daten (Kontrakt zu jung?)' }; continue; }
     post('bt', { phase: 'run', sym: s, i: si, n: syms.length, p: 0 });
     const r = await btSymbol(s, m1, startT, endT, p => post('bt', { phase: 'run', sym: s, i: si, n: syms.length, p }));
     info[s] = { bars: r.bars, gaps: r.gaps, from: m1[0].t, to: m1[m1.length - 1].t };
@@ -957,7 +959,9 @@ const $ = id => document.getElementById(id);
 const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fp = (s, v) => v == null || isNaN(v) ? '–' : (+v).toLocaleString('de-CH', { minimumFractionDigits: prec[s], maximumFractionDigits: prec[s] });
 const hm = (ms, sec) => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', second: sec ? '2-digit' : undefined });
-const mmss = ms => { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000); return m + ':' + String(s).padStart(2, '0'); };
+const mmss = ms => { ms = Math.max(0, ms); const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), s = Math.floor(ms % 60000 / 1000); return h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m + ':' + String(s).padStart(2, '0'); };
+let BAR = 900000;
+const when = (ms, sec) => { const d = new Date(ms), td = new Date(); return (d.toDateString() === td.toDateString() ? '' : d.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' }) + ' ') + hm(ms, sec); };   // Swing: mit Datum, wenn nicht heute   // Einstiegs-Zeitrahmen (15m), kommt von der Engine
 const lt = ms => Math.floor(ms / 1000) - new Date(ms).getTimezoneOffset() * 60;   // Chart in Lokalzeit
 const ENTRY_WIN = 60000;
 
@@ -1034,8 +1038,8 @@ function chartTrades() {
       for (const t of mine) {
         const L = t.dir > 0;
         const miss = t.st === 'verpasst';
-        mk.push({ time: lt(Math.floor(t.t / 60000) * 60000), position: L ? 'belowBar' : 'aboveBar', color: miss ? '#7f8c86' : L ? '#22c55e' : '#f04646', shape: L ? 'arrowUp' : 'arrowDown', text: (t.strat === 'fib' ? 'FIB ' : '') + (L ? 'LONG ' : 'SHORT ') + hm(t.t) + (miss ? ' verpasst' : '') });
-        if (t.st === 'zu' && t.ct) mk.push({ time: lt(Math.floor(t.ct / 60000) * 60000), position: L ? 'aboveBar' : 'belowBar', color: t.r > 0 ? '#22c55e' : t.r < 0 ? '#f04646' : '#c9d1cc', shape: 'circle', text: t.res + ' ' + (t.r > 0 ? '+' : '') + t.r + 'R' });
+        mk.push({ time: lt(Math.floor(t.t / BAR) * BAR), position: L ? 'belowBar' : 'aboveBar', color: miss ? '#7f8c86' : L ? '#22c55e' : '#f04646', shape: L ? 'arrowUp' : 'arrowDown', text: (t.strat === 'fib' ? 'FIB ' : '') + (L ? 'LONG ' : 'SHORT ') + hm(t.t) + (miss ? ' verpasst' : '') });
+        if (t.st === 'zu' && t.ct) mk.push({ time: lt(Math.floor(t.ct / BAR) * BAR), position: L ? 'aboveBar' : 'belowBar', color: t.r > 0 ? '#22c55e' : t.r < 0 ? '#f04646' : '#c9d1cc', shape: 'circle', text: t.res + ' ' + (t.r > 0 ? '+' : '') + t.r + 'R' });
       }
       mk.sort((a, b) => a.time - b.time);
       try { C.se.setMarkers(mk); } catch (e) {}
@@ -1077,9 +1081,9 @@ function card(t, T) {
   const z = size(t), pnl = livePnl(t, z), lossR = 1 + 2 * (t.cfg ? t.cfg.fee + t.cfg.slip : 0.0006) * t.entry / t.d;
   const cta = isNew
     ? `<span>Jetzt einsteigen · ${Math.ceil((ENTRY_WIN - age) / 1000)} s</span>${away > 0.3 ? `<span class="w">Kurs schon ${away.toFixed(1)}R weg – nicht nachjagen</span>` : ''}`
-    : `<span>Läuft seit ${mmss(age)}</span><span>max. 30:00</span>`;
+    : `<span>Läuft seit ${mmss(age)}</span><span>max. 72 h</span>`;
   return `<article class="card ${L ? 'L' : 'S'}${isNew ? ' new' : ''}">
-    <div class="ch"><div><b>${NAME[s]}${t.strat === 'fib' ? ' <span class="fibtag">FIB</span>' : ''}</b><span class="s">${SH[s]}USDT · ${esc(t.setup)} · ${hm(t.t, true)}</span></div><span class="dir">${L ? 'LONG' : 'SHORT'}</span></div>
+    <div class="ch"><div><b>${NAME[s]}${t.strat === 'fib' ? ' <span class="fibtag">FIB</span>' : ''}</b><span class="s">${SH[s]}USDT · ${esc(t.setup)} · ${when(t.t, true)}</span></div><span class="dir">${L ? 'LONG' : 'SHORT'}</span></div>
     <div class="cta">${cta}</div>
     <div class="lv">
       <div class="row en"><span>Entry</span><b>${fp(s, t.entry)}</b></div>
@@ -1119,23 +1123,23 @@ function renderLog() {
   const st = stats(list, 're');
   $('sum').innerHTML = st.n || st.miss ? `<b>${st.n}</b> abgeschlossen · <b>${st.miss}</b> verpasst · Trefferquote <b>${st.n ? Math.round(st.wr * 100) : 0} %</b> · Total ab Entry netto <b style="color:${st.sum >= 0 ? 'var(--g)' : 'var(--r)'}">${sign(st.sum)} R</b>` : '';
   let html = '';
-  if (!list.length) html = '<div class="nolog">Heute noch keine Trades.</div>';
+  if (!list.length) html = '<div class="nolog">Noch keine Trades in den letzten 7 Tagen.</div>';
   else html = `<table><thead><tr><th>Zeit</th><th>Asset</th><th>Richtung</th><th>Strategie</th><th>Entry</th><th>Stop-Loss</th><th>TP1</th><th>TP2</th><th>TP3</th><th>Score</th><th>Status</th><th>Ergebnis ab Entry</th></tr></thead><tbody>${list.map(t => {
     const s = t.sym, L = t.dir > 0, open = t.st === 'aktiv' || t.st === 'warte';
     const live = livePnl(t, null).r;
     const re = t.re != null ? t.re : t.r;
     const res = t.st === 'zu' ? `<td class="${re > 0 ? 'pos' : re < 0 ? 'neg' : ''}" title="ab Entry: brutto ${sign(t.reg != null ? t.reg : t.rg || 0)} R · Gebühren ${(t.costE != null ? t.costE : t.cost || 0).toFixed(2)} R · realistisch (Einstieg +10 s): ${sign(t.r)} R">${sign(re)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
     const rc = t.st === 'zu' ? (re > 0 ? 'rw' : re < 0 ? 'rl' : 're0') : t.st === 'verpasst' ? 'rm' : '';
-    return `<tr class="${rc}"><td>${hm(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${t.strat === 'fib' ? '<span class="fibtag">FIB</span>' : 'Standard'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + hm(t.ct)}</td>${res}</tr>`;
+    return `<tr class="${rc}"><td>${when(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${t.strat === 'fib' ? '<span class="fibtag">FIB</span>' : 'Standard'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + when(t.ct)}</td>${res}</tr>`;
   }).join('')}</tbody></table>`;
   $('log').innerHTML = html + renderStats();
 }
 /* Langzeit-Statistik aller Papier-Trades (lokal gespeichert) */
-let hist = store.get('scalp-history', []);
+let hist = store.get('swing-history', []);
 function saveHistory() {
   const ids = new Set(hist.map(t => t.id)); let ch = false;
   for (const t of trades) if ((t.st === 'zu' || t.st === 'verpasst') && !ids.has(t.id)) { hist.push(t); ch = true; }
-  if (ch) { if (hist.length > 5000) hist = hist.slice(-5000); store.set('scalp-history', hist); }
+  if (ch) { if (hist.length > 5000) hist = hist.slice(-5000); store.set('swing-history', hist); }
 }
 function renderStats() {
   if (!hist.length) return '<div class="stats"><p class="note">Langzeit-Statistik erscheint nach dem ersten abgeschlossenen Trade. Gezählt werden alle Signale inkl. verpasster Einstiege, Gebühren und Slippage.</p></div>';
@@ -1190,7 +1194,7 @@ function renderDiag() {
   if ($('diag').hidden) return;
   const sys = `<div><b>Verbindung zu Binance</b>${P('Server-Zeit', g.time || '–')}${P('Kerzen-Historie (REST)', g.rest === 'ok' ? 'ok' : g.rest === 'fehler' ? 'fehler: ' + (g.restErr || '') : g.rest || '–')}${P('Live-Trades & Kerzen', g.wsM || '–')}${P('Orderbuch', g.wsP || '–')}${P('Ersatzquelle Spot', g.wsF || 'aus')}${P('Verworfene Events (ungültig / doppelt)', (g.bad || 0) + ' / ' + (g.dup || 0), '')}${P('Kerzen nachgeladen (Lücken)', String(g.reloads || 0), '')}</div>`;
   const per = SYMS.map(s => { const x = state.sc[s] || {}, src = x.src || {}, sec = x.age == null ? null : x.age / 1000;
-    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1m / 5m / 15m', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${x.fst ? P('Fibonacci Long', x.fst.l, /gültig/.test(x.fst.l) ? 'ok' : '') + P('Fibonacci Short', x.fst.s, /gültig/.test(x.fst.s) ? 'ok' : '') : ''}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
+    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 15m / 1h / 4h', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${x.fst ? P('Fibonacci Long', x.fst.l, /gültig/.test(x.fst.l) ? 'ok' : '') + P('Fibonacci Short', x.fst.s, /gültig/.test(x.fst.s) ? 'ok' : '') : ''}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
   const hint = state.st === 'live' ? 'Alles verbunden. Daten kommen direkt von Binance Futures, Analyse jede Sekunde.'
     : state.st === 'ersatz' ? 'Binance Futures antwortet nicht – BTC, ETH und Gold laufen über den Binance-Spot-Datenserver weiter. Der Bot wechselt automatisch zurück, sobald Futures wieder erreichbar ist.'
     : 'Keine Live-Daten. Prüfe: Internet an? VPN/Firewall/Adblocker blockiert binance.com? Datei in Chrome geöffnet? Der Bot versucht automatisch weiter, neu zu verbinden.';
@@ -1205,8 +1209,8 @@ function alarm(t) {
   const txt = (t.dir > 0 ? '▲ LONG ' : '▼ SHORT ') + SH[t.sym];
   titleT = Date.now() + 60000;
   const blink = setInterval(() => {
-    if (Date.now() > titleT) { document.title = 'Scalp Bot'; clearInterval(blink); return; }
-    document.title = document.title.startsWith('▲') || document.title.startsWith('▼') ? 'Scalp Bot' : txt + ' – Scalp Bot';
+    if (Date.now() > titleT) { document.title = 'Swing Bot'; clearInterval(blink); return; }
+    document.title = document.title.startsWith('▲') || document.title.startsWith('▼') ? 'Swing Bot' : txt + ' – Swing Bot';
   }, 900);
   brain.flash(t.sym, t.dir);
 }
@@ -1492,18 +1496,18 @@ const brain = (() => {
 /* ---------- Backtest-Fenster ---------- */
 (() => {
   const btn = $('btOpen'), pane = $('btp');
-  let wk = null, res = store.get('scalp-bt', null), running = false, sel = 'fib';
+  let wk = null, res = store.get('swing-bt', null), running = false, sel = 'fib';
   const COL = { core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fib: '#ffffff' };
   const pct = x => Math.round(x * 100) + ' %', sg = x => (x > 0 ? '+' : '') + x.toFixed(2);
   const pf = x => x >= 99 ? '∞' : x.toFixed(2);
   pane.innerHTML = `<div class="btin">
     <div class="bth"><h2>Backtest · historische Binance-Futures-Daten</h2><button class="snd" id="btClose">Schliessen</button></div>
     <div class="btc">
-      <label>Zeitraum <select id="btDays"><option value="14">14 Tage</option><option value="30" selected>30 Tage</option><option value="60">60 Tage</option><option value="90">90 Tage</option></select></label>
+      <label>Zeitraum <select id="btDays"><option value="90">90 Tage</option><option value="180" selected>180 Tage</option><option value="365">365 Tage</option></select></label>
       <span class="btsyms">${SYMS.map(s => `<label><input type="checkbox" value="${s}" checked> ${NAME[s]}</label>`).join('')}</span>
       <button class="snd go" id="btGo">Backtest starten</button>
     </div>
-    <p class="note">Läuft auf deinem Gerät und lädt die Kerzen direkt von Binance (30 Tage × 4 Assets ≈ 2–4 Minuten). Der Live-Bot läuft dabei normal weiter.</p>
+    <p class="note">Läuft auf deinem Gerät und lädt die Kerzen direkt von Binance (180 Tage × 4 Assets ≈ 1–3 Minuten; Gold und Silber gibt es auf Binance erst seit Januar 2026). Der Live-Bot läuft dabei normal weiter.</p>
     <div id="btProg"></div><div id="btOut"></div></div>`;
   btn.addEventListener('click', () => { pane.hidden = false; document.body.style.overflow = 'hidden'; if (res && !running) render(); });
   $('btClose').addEventListener('click', () => { pane.hidden = true; document.body.style.overflow = ''; });
@@ -1520,18 +1524,18 @@ const brain = (() => {
         const tot = ((m.i + (m.phase === 'run' ? 0.5 + m.p * 0.5 : m.p * 0.5)) / m.n) * 100;
         $('btProg').innerHTML = `<div class="pbar"><u style="width:${tot.toFixed(1)}%"></u></div><p class="note">${m.phase === 'load' ? 'Lade Kerzen' : 'Rechne'} · ${NAME[m.sym]} · ${Math.round(m.p * 100)} % · gesamt ${Math.round(tot)} %</p>`;
       } else if (m.phase === 'error') { $('btProg').innerHTML = `<p class="warn">Fehler: ${esc(m.msg)}. Internet/Binance-Verbindung prüfen und erneut starten.</p>`; running = false; $('btGo').textContent = 'Backtest starten'; wk.terminate(); wk = null; }
-      else if (m.phase === 'done') { res = m.res; store.set('scalp-bt', res); running = false; $('btGo').textContent = 'Backtest starten'; $('btProg').innerHTML = ''; wk.terminate(); wk = null; render(); }
+      else if (m.phase === 'done') { res = m.res; store.set('swing-bt', res); running = false; $('btGo').textContent = 'Backtest starten'; $('btProg').innerHTML = ''; wk.terminate(); wk = null; render(); }
     };
     wk.postMessage({ type: 'bt', days: +$('btDays').value, syms });
   }
   function verdict(v) {
     const t = v.seg.Test, rb = v.robust;
-    if (!t || t.n < 30) return ['mid', `Zu wenig Trades im Testzeitraum (${t ? t.n : 0}). Längeren Zeitraum wählen – unter 30 Trades ist keine Aussage möglich.`];
+    if (!t || t.n < 30) return ['mid', `Zu wenig Trades im Testzeitraum (${t ? t.n : 0}). 365 Tage wählen – unter 30 Trades ist keine Aussage möglich.`];
     if (t.pf > 1 && t.exp > 0 && v.all.exp > 0 && rb && rb.pNeg < 0.1) return ['ok', `Positiv auch in den ungesehenen Testdaten (Erwartung ${sg(t.exp)} R, PF ${pf(t.pf)}, Wahrscheinlichkeit für Erwartung ≤ 0: ${pct(rb.pNeg)}). Kandidat für die Papier-Phase – noch keine Freigabe für echtes Geld.`];
     if (t.exp > 0) return ['mid', `Im Test leicht positiv (${sg(t.exp)} R), aber statistisch nicht abgesichert${rb ? ` (Wahrscheinlichkeit Erwartung ≤ 0: ${pct(rb.pNeg)})` : ''}. Mehr Daten nötig.`];
     return ['bad', `Kein Vorteil nach Kosten: Erwartung im Test ${sg(t.exp)} R, PF ${pf(t.pf)}. In diesem Zeitraum nicht profitabel.`];
   }
-  const row = (lab, a) => `<tr><td>${lab}</td><td>${a.n}</td><td>${a.miss}</td><td>${a.n ? pct(a.wr) : '–'}</td><td class="${a.exp > 0 ? 'pos' : a.exp < 0 ? 'neg' : ''}">${a.n ? sg(a.exp) + ' R' : '–'}</td><td>${a.n ? pf(a.pf) : '–'}</td><td>${a.n ? sg(a.sum) + ' R' : '–'}</td><td>${a.n ? a.dd.toFixed(1) + ' R' : '–'}</td><td>${a.n ? a.streak : '–'}</td><td>${a.n ? Math.round(a.hold) + ' min' : '–'}</td><td>${a.n > 1 ? a.t.toFixed(2) : '–'}</td></tr>`;
+  const row = (lab, a) => `<tr><td>${lab}</td><td>${a.n}</td><td>${a.miss}</td><td>${a.n ? pct(a.wr) : '–'}</td><td class="${a.exp > 0 ? 'pos' : a.exp < 0 ? 'neg' : ''}">${a.n ? sg(a.exp) + ' R' : '–'}</td><td>${a.n ? pf(a.pf) : '–'}</td><td>${a.n ? sg(a.sum) + ' R' : '–'}</td><td>${a.n ? a.dd.toFixed(1) + ' R' : '–'}</td><td>${a.n ? a.streak : '–'}</td><td>${a.n ? (a.hold >= 120 ? (a.hold / 60).toFixed(1) + ' h' : Math.round(a.hold) + ' min') : '–'}</td><td>${a.n > 1 ? a.t.toFixed(2) : '–'}</td></tr>`;
   const HEAD = '<tr><th>Gruppe</th><th>Trades</th><th>Verpasst</th><th>Treffer</th><th>Erwartung</th><th>PF</th><th>Total</th><th>Max. DD</th><th>Verlustserie</th><th>Ø Haltedauer</th><th>t-Wert</th></tr>';
   function curve() {
     const vs = res.variants.filter(v => v.curve.length > 1);
@@ -1568,11 +1572,11 @@ const brain = (() => {
       ${grp('Nach Score', v.score, ['78–84', '85–89', '90–100', '< 78'])}
       <div class="btact"><button class="snd" id="btCopy">Ergebnis kopieren</button><span id="btCopied" class="note"></span></div>
       <details><summary>Annahmen des Backtests</summary><ul class="note">
-        <li>Daten: Binance-USDT-Futures-Kerzen (1m), daraus 5m und 15m gebildet. Erste 4 Tage nur Vorlauf für die Indikatoren.</li>
-        <li>Einstieg zur Eröffnung der nächsten Minute + ${(res.cfg.slip * 100).toFixed(2)} % Slippage; mehr als 0.3R schlechter = verpasst. Gebühr ${(res.cfg.fee * 100).toFixed(2)} % pro Seite.</li>
-        <li>Liegen Stop und Ziel in derselben Minute, zählt der Stop. Kurslücken über den Stop werden zum schlechteren Kurs abgerechnet.</li>
+        <li>Daten: Binance-USDT-Futures-Kerzen (15m), daraus 1h und 4h gebildet. 70 Tage Vorlauf für die Indikatoren (4h-EMA 200).</li>
+        <li>Einstieg zur Eröffnung der nächsten 15m-Kerze + ${(res.cfg.slip * 100).toFixed(2)} % Slippage; mehr als 0.3R schlechter = verpasst. Gebühr ${(res.cfg.fee * 100).toFixed(2)} % pro Seite.</li>
+        <li>Liegen Stop und Ziel in derselben 15m-Kerze, zählt der Stop. Kurslücken über den Stop werden zum schlechteren Kurs abgerechnet.</li>
         <li>Nicht historisch verfügbar: Orderbuch, Liquidationen, Funding. Sie zählen 0 – die Standard-Engine erreicht dadurch schwerer ihren Score (live hat sie diese Daten). CVD wird aus dem Taker-Kaufvolumen der Kerzen berechnet.</li>
-        <li>Bestätigung 1 Minute statt 2 Sekunden. Je 1/3 Position bei TP1/TP2/TP3, Break-even nach TP1, Stop auf TP1 nach TP2, max. 30 Minuten.</li>
+        <li>Bestätigung 1 Kerze statt 2 Sekunden. Je 1/3 Position bei TP1/TP2/TP3, Break-even nach TP1, Stop auf TP1 nach TP2, max. 72 Stunden.</li>
         <li>Die Regeln wurden nicht auf diesen Daten optimiert. Die Aufteilung 60/20/20 zeigt, ob das Ergebnis über die Zeit stabil ist.</li></ul></details>`;
     $('btOut').querySelectorAll('button.lnk').forEach(b => b.addEventListener('click', () => { sel = b.dataset.k; render(); }));
     $('btCopy').addEventListener('click', () => {
@@ -1584,7 +1588,7 @@ const brain = (() => {
 })();
 
 /* ---------- Worker ---------- */
-const saved = store.get('scalp-trades', { day: '', list: [] });
+const saved = store.get('swing-trades', { day: '', list: [] });
 const today = new Date().toDateString();
 const W = new Worker(URL.createObjectURL(new Blob([$('engine').textContent], { type: 'text/javascript' })));
 W.onmessage = e => {
@@ -1593,12 +1597,13 @@ W.onmessage = e => {
     state = m; offset = m.T - Date.now(); trades = m.trades || [];
     for (const s of SYMS) { const x = m.sc[s]; if (x && x.k) upd(s, x.k); }   // Chart folgt immer dem Live-Kurs
     renderTop(); renderDiag(); renderActive(m.T); renderLog(); chartTrades();
-    store.set('scalp-trades', { day: new Date().toDateString(), list: trades });
+    store.set('swing-trades', { day: new Date().toDateString(), list: trades });
     saveHistory();
   } else if (m.type === 'hist') setHist(m.sym, m.c);
   else if (m.type === 'k') upd(m.sym, m.k);
   else if (m.type === 'signal') alarm(m.tr);
   else if (m.type === 'meta') {
+    if (m.tfms) BAR = m.tfms.e;
     for (const s of SYMS) {
       const tk = m.tick[s]; prec[s] = Math.max(0, Math.min(6, Math.round(-Math.log10(tk))));
       ok[s] = m.ok[s];
@@ -1607,7 +1612,7 @@ W.onmessage = e => {
   }
 };
 W.onerror = e => { $('stx').textContent = 'Engine-Fehler: ' + (e.message || 'unbekannt'); };
-W.postMessage({ type: 'start', trades: saved.day === today ? saved.list : [] });
+W.postMessage({ type: 'start', trades: (saved.list || []).filter(t => t.st === 'aktiv' || t.st === 'warte' || t.t >= Date.now() - 7 * 86400000) });   // offene Swing-Trades überleben Mitternacht
 renderActive(Date.now()); renderLog();
 }
 </script>

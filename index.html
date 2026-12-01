@@ -182,7 +182,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 01:27</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 02:11</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -220,7 +220,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Erdkugel: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Swing-Modus nach Handbuch: Trend Daily, Struktur/Setup 4H, Einstieg 1H, max. 7 Tage Haltedauer · Signale: Standard-Engine (Multi-Timeframe-Confluence: Trend-Pullback, EMA-Bounce, Breakout-Retest, Liquidity Sweep, Squeeze) · Fibonacci läuft nur zur Beobachtung mit (Backtest 730 Tage negativ), ohne Signale · Stop hinter dem Swing-Tief/-Hoch + ATR-Puffer · Portfolio-Heat: max. 4 offene Trades, korrelierte Märkte nicht doppelt in dieselbe Richtung · Risiko 1 % pro Trade · TP1/TP2/TP3 bei 1R/2R/3R · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1 · Ergebnis in R bei je ⅓ Teilverkauf pro TP. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Strategie seit 01.12.2026: Pullback + Fibonacci (Swing Bot und Altcoin-Scanner) · Trend 4H: EMA50/EMA200 und Kurs auf der richtigen Seite der EMA200, intakte Marktstruktur · Impuls 4H mind. 2 ATR mit Bruch des vorherigen Hochs/Tiefs · Einstieg erst nach Pullback in die Fibonacci-Zone 38,2–70,5 % (Golden Pocket 61,8–70,5 %) und Bestätigung auf 1H (Umkehrkerze, Break of Structure oder Higher Low/Lower High, höchstens 24 h alt) · Stop hinter dem Pullback-Extrem + 0,3 ATR (max. 2,5 ATR) · TP1 am Swing-Hoch/-Tief, TP2 127,2 %, TP3 161,8 % Extension, Teilverkauf 30/30/40 %, Mindest-Chance-Risiko 1:2 bis TP2 · Score 0–100 nach Strategie-Dokument, Signal ab 70 · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1, max. 7 Tage · Portfolio-Heat max. 4 offene Trades · Risiko 1 % pro Trade. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <div class="btp" id="btp" hidden></div>
@@ -665,6 +665,111 @@ function score(A, dir) {
   const x = { rsi: r1(R[L1]), vol: r1(k.v / v20), adx: r1(A.D5 && A.D5.adx), flow: r1(dir * A.n300), fund: r1(dir * A.fund * 1e4), atr: r1(A5 / P * 100), ema50: r1(dir * (P - e50b[L5]) / A5) };
   return { sc, why, setup, macdOk, f, x };
 }
+/* ===================== Pullback-Fibonacci-Strategie (Regelwerk ab 01.12.2026) =====================
+   A Trend 4H: EMA50 vs. EMA200 + Kurs auf der richtigen Seite der EMA200 + Marktstruktur (HH/HL bzw. LH/LL)
+   B Impuls 4H: letztes bestätigtes Swing-Tief → Swing-Hoch (Short gespiegelt), mind. 2 ATR, bricht das vorherige Hoch
+   C Fibonacci-Zonen 38,2 / 50 / 61,8 / 65 / 70,5 % (Golden Pocket 61,8–70,5 %), tiefer als 70,5 % (+2 Pkt. Toleranz) = kein Setup, 100 % = ungültig
+   D Pullback: Impuls abgeschlossen, Struktur nicht verletzt
+   E Bestätigung 1H (Pflicht): Umkehrkerze, Break of Structure oder Higher Low, Reaktion höchstens 24 h alt
+   G Stop hinter dem Pullback-Extrem + 0,3 ATR (max. 2,5 ATR), Mindest-Chance-Risiko 1:2 (bis TP2)
+   H TP1 = Swing-Hoch, TP2 = 127,2 %, TP3 = 161,8 % Extension, Teilverkauf 30 / 30 / 40 %
+   Score 0–100 nach Dokument (Trend 15, Struktur 15, Impuls 10, Fib-Konfluenz 15, Pullback 15, Volumen 10, RSI/MACD 10, Markt 5, CRV 5); Signal ab 70. */
+const PF = { k4: 3, win4: 120, minLeg: 2, zMin: 0.382, zMax: 0.725, gp: [0.618, 0.705], zones: [[0.382, '38,2 %'], [0.5, '50 %'], [0.618, '61,8 %'], [0.65, '65 %'], [0.705, '70,5 %'], [0.786, '78,6 %']],
+  buf: 0.3, maxStop: 2.5, minRR: 2, tp1Min: 0.3, maxAge: 24, w: [0.3, 0.3, 0.4], threshold: 70 };
+const PFV = { full: { trend: true, struct: true, fib: true, score: true } };   // Live-Regelwerk; Testvarianten im Backtest
+function pfSetup(A, dir, V, mkt) {
+  V = V || PFV.full;
+  const { P, m5, L5, A5, e50b, e200m, e20m, a1, c1, L1, md, r14, m15, e200, e50, L15 } = A;
+  const why = [], f = {}, x = {};
+  const out = note => ({ sc: 0, setup: null, why, note, f, x });
+  if (!(A5 > 0) || !P) return out('keine Daten');
+  // A. Trend (4H)
+  f.trend = dir * (e50b[L5] - e200m[L5]) > 0 && dir * (P - e200m[L5]) > 0;
+  const pv = pivots(m5, PF.k4, Math.max(0, L5 - PF.win4));
+  f.struct = structure(pv, dir);
+  if (V.trend && !f.trend) return out(dir > 0 ? 'Trend: EMA50 nicht über EMA200 oder Kurs unter EMA200 (4H)' : 'Trend: EMA50 nicht unter EMA200 oder Kurs über EMA200 (4H)');
+  if (V.struct && !f.struct) return out('Marktstruktur 4H nicht intakt (' + (dir > 0 ? 'Higher Highs/Lows' : 'Lower Highs/Lows') + ')');
+  // B. Impuls
+  const E = dir > 0 ? pv.hi : pv.lo, S0 = dir > 0 ? pv.lo : pv.hi, He = E[E.length - 1];
+  if (!He) return out('kein bestätigter Impuls (4H)');
+  let Ls = null; for (let i = S0.length - 1; i >= 0; i--) if (S0[i].i < He.i) { Ls = S0[i]; break; }
+  if (!Ls) return out('kein Startpunkt des Impulses');
+  const leg = dir * (He.p - Ls.p);
+  x.leg = Math.round(leg / A5 * 10) / 10;
+  if (!(leg >= PF.minLeg * A5)) return out('Impuls zu klein (' + x.leg + ' ATR, mind. ' + PF.minLeg + ')');
+  let prevE = null; for (let i = E.length - 2; i >= 0; i--) if (E[i].i < Ls.i) { prevE = E[i]; break; }
+  f.brk = !!prevE && dir * (He.p - prevE.p) > 0;
+  if (!f.brk) return out('Impuls bricht kein vorheriges ' + (dir > 0 ? 'Hoch' : 'Tief'));
+  const avgV = (a, b) => { let s = 0, n = 0; for (let i = Math.max(0, a); i <= b; i++) { s += m5[i].v; n++; } return n ? s / n : 0; };
+  const vImp = avgV(Ls.i, He.i), vPre = avgV(Ls.i - 20, Ls.i - 1);
+  f.impVol = vPre > 0 && vImp >= 1.2 * vPre;
+  f.impBig = leg >= 3 * A5;
+  // D. Pullback: Kerzen nach dem Impuls (4H älter als die 1H-Historie, danach 1H, dann aktueller Kurs)
+  const t0 = m5[He.i].t + TFS.m, a0 = a1.length ? a1[0].t : Infinity;
+  const bars = [];
+  for (let i = He.i + 1; i <= L5; i++) if (m5[i].t + TFS.m <= a0) bars.push(m5[i]);
+  for (const k of a1) if (k.t >= t0) bars.push(k);
+  let ext = He.p, pbx = dir > 0 ? Infinity : -Infinity, pbT = 0;
+  for (const k of bars) { const fav = dir > 0 ? k.h : k.l, adv = dir > 0 ? k.l : k.h; if (dir * (fav - ext) > 0) ext = fav; if (dir * (pbx - adv) > 0) { pbx = adv; pbT = k.t; } }
+  if (dir * (P - ext) > 0) ext = P;
+  if (dir * (ext - He.p) > 0) return out('Impuls läuft noch (neues ' + (dir > 0 ? 'Hoch' : 'Tief') + ')');
+  if (!isFinite(pbx)) return out('noch kein Pullback');
+  const ret = dir * (He.p - pbx) / leg, cur = dir * (He.p - P) / leg;
+  x.ret = Math.round(ret * 1000) / 10;
+  if (ret >= 1) return out('Impuls vollständig korrigiert (100 %) – Struktur gebrochen');
+  // C. Fibonacci-Zone bzw. (Test 1) klassischer Pullback an die EMA
+  let lvl = PF.zones[0]; for (const z of PF.zones) if (Math.abs(ret - z[0]) < Math.abs(ret - lvl[0])) lvl = z;
+  f.zone = ret >= PF.zMin - 0.02 && ret <= PF.zMax;
+  f.gp = ret >= PF.gp[0] - 0.01 && ret <= PF.gp[1] + 0.01;
+  f.emaPb = dir * (pbx - e20m[L5]) <= 0.3 * A5 && dir * (pbx - e50b[L5]) >= -0.5 * A5;
+  if (V.fib && !f.zone) return out(ret < PF.zMin ? 'Pullback erst ' + x.ret + ' % – wartet auf Zone ab 38,2 %' : 'Pullback zu tief (' + x.ret + ' % > 70,5 %)');
+  if (!V.fib && !f.emaPb) return out('Pullback erreicht EMA20/50 (4H) nicht');
+  if (cur < 0.236) return out('Kurs schon zurückgelaufen (nur noch ' + Math.round(cur * 100) + ' % unter dem Hoch)');
+  // E. Bestätigung (1H, Pflicht)
+  x.age = Math.round((a1[L1].t + TFS.e - pbT) / 3600000);
+  if (x.age > PF.maxAge) return out('Reaktion an der Zone zu alt (' + x.age + ' h)');
+  const cdl = candleSignal(a1, dir), bos = bosCheck(a1, dir, 2);
+  const pv1 = pivots(a1, 2, a1.length - 16), hlP = (dir > 0 ? pv1.lo : pv1.hi).filter(p => a1[p.i].t > pbT && dir * (p.p - pbx) >= 0.1 * A5);
+  f.cdl = !!cdl; f.bos = !!bos; f.hl = hlP.length > 0;
+  if (!f.cdl && !f.bos && !f.hl) return out('wartet auf Bestätigung (Umkehrkerze, Break of Structure oder ' + (dir > 0 ? 'Higher Low' : 'Lower High') + ')');
+  // Zusatz-Bestätigungen
+  const k = a1[L1], v20 = a1.slice(-21, -1).reduce((s, q) => s + q.v, 0) / 20 || 1; x.vol = Math.round(k.v / v20 * 100) / 100;
+  f.vol15 = k.v >= 1.5 * v20; f.vol12 = k.v >= 1.2 * v20;
+  const R = dir > 0 ? r14[L1] : 100 - r14[L1]; x.rsi = Math.round(R * 10) / 10; f.rsi50 = R > 50;
+  const h = md.hist; f.macd = dir * (h[L1] - h[L1 - 1]) > 0;
+  if (V.vol && !f.vol15) return out('Volumen der Bestätigung unter 1,5×');
+  if (V.mom && !(f.rsi50 && f.macd)) return out('RSI/MACD bestätigen nicht');
+  const r4 = rsi(A.c5, 14); let rMin = 100; for (let i = He.i + 1; i <= L5; i++) { const q = dir > 0 ? r4[i] : 100 - r4[i]; if (fin(q)) rMin = Math.min(rMin, q); }
+  f.pbRsi = rMin > 40; f.pbVol = L5 > He.i ? avgV(He.i + 1, L5) < vImp : true;
+  f.ema50 = Math.abs(pbx - e50b[L5]) <= 0.5 * A5;
+  f.trendD = dir * (m15[L15].c - e200[L15]) > 0 && dir * (e50[L15] - e200[L15]) > 0;
+  const halfD = !f.trendD && dir * (m15[L15].c - e200[L15]) > 0;
+  f.mkt = mkt == null ? dir * (e50[L15] - e50[L15 - 3]) > 0 : !!mkt;
+  // G/H. Stop, Ziele, Chance-Risiko
+  const sl0 = pbx - dir * PF.buf * A5; let d = dir * (P - sl0);
+  if (!(d > 0) || d > PF.maxStop * A5) return out('Stop zu weit (' + (d / A5).toFixed(1) + ' ATR > ' + PF.maxStop + ')');
+  const dMin = P * COST / CFG.maxCostR; if (d < dMin) d = dMin;
+  const tp = V.fib ? [He.p, Ls.p + dir * 1.272 * leg, Ls.p + dir * 1.618 * leg] : [1, 2, 3].map(q => P + dir * q * d);
+  if (dir * (tp[0] - P) < PF.tp1Min * d) return out('TP1 (Swing-Hoch) zu nah am Einstieg');
+  const rr2 = dir * (tp[1] - P) / d; x.rr2 = Math.round(rr2 * 100) / 100;
+  if (rr2 < PF.minRR) return out('Chance-Risiko bis TP2 nur 1:' + rr2.toFixed(1) + ' (mind. 1:2)');
+  f.rr3 = rr2 >= 3; x.adx = A.D5 && fin(A.D5.adx) ? Math.round(A.D5.adx * 10) / 10 : null; x.atr = Math.round(A5 / P * 10000) / 100;
+  // Score nach Dokument
+  let sc = 0; const add = (c, p, t) => { if (c) { sc += p; if (t) why.push(t); } };
+  add(f.trendD, 15, 'Daily-Trend ' + (dir > 0 ? '↑' : '↓')); add(halfD, 8, 'Daily über EMA200');
+  add(f.trend && f.struct, 15, (dir > 0 ? 'EMA50 > EMA200, HH/HL' : 'EMA50 < EMA200, LH/LL') + ' (4H)'); add(f.trend !== f.struct, 7, '');
+  add(f.impBig, 5, 'starker Impuls (' + x.leg + ' ATR)'); add(f.impVol, 5, 'Impuls mit Volumen');
+  add(f.gp, 10, 'Golden Pocket'); add(f.zone && !f.gp, 6, 'Fib ' + lvl[1]); add(f.ema50, 5, 'EMA50-Konfluenz');
+  add(f.pbVol, 8, 'Pullback mit weniger Volumen'); add(f.pbRsi, 7, '');
+  add(f.vol15, 10, 'Volumen ' + x.vol + '×'); add(!f.vol15 && f.vol12, 5, 'Volumen ' + x.vol + '×');
+  add(f.rsi50, 5, 'RSI > 50'); add(f.macd, 5, 'MACD dreht');
+  add(f.mkt, 5, mkt == null ? 'Daily-Momentum' : 'BTC in Richtung'); add(f.rr3, 5, 'CRV 1:' + rr2.toFixed(1)); add(!f.rr3 && rr2 >= 2.5, 3, '');
+  why.unshift(cdl || (bos ? bos.kind + ' 1H' : (dir > 0 ? 'Higher Low 1H' : 'Lower High 1H')));
+  sc = Math.min(100, Math.round(sc));
+  const setup = V.fib ? (f.gp ? 'Golden Pocket' : 'Fib-Pullback ' + lvl[1]) : 'Pullback (EMA)';
+  if (V.score && sc < PF.threshold) return Object.assign(out('Score ' + sc + ' unter ' + PF.threshold), { sc });
+  return { sc, setup, why, f, x, note: '', plan: { d, sl: P - dir * d, tp, w: PF.w }, ret, lvl: lvl[1], leg, hi: He.p, lo: Ls.p, pbx };
+}
 /* ---------- Fibonacci-Strategie (läuft parallel, eigene Statistik) ----------
    Impuls auf abgeschlossenen Kerzen (Swing-Tief → Swing-Hoch bzw. umgekehrt), Korrektur in 38,2–78,6 %,
    Ablehnungskerze im 15m, 4h-Trend in Trade-Richtung (Impuls auf 1h). Bestätigung: Cluster, EMA/VWAP-Confluence, Volumen, RSI, CVD. */
@@ -780,13 +885,14 @@ function evaluate(sym) {
   if (!A) { X.ready = false; X.gate = ['sammelt Daten']; return; }
   X.ready = true; evals++;
   X.ind = { vw: A.vw, e50: A.e50[A.L15], atr: A.A5, adx: A.D5.adx, rsi: A.r14[A.L1], macd: A.md.hist[A.L1], n60: A.n60, n300: A.n300, vd5: A.vd5, imb: A.imb, rv: A.rv, sq: A.sq, fund: A.fund, lL: A.lL, lS: A.lS };
-  const res = { 1: score(A, 1), '-1': score(A, -1) };
-  X.sc = { l: res[1].sc, s: res[-1].sc, wl: res[1].why, ws: res[-1].why };
+  const res = { 1: pfSetup(A, 1), '-1': pfSetup(A, -1) };   // Live: Pullback-Fibonacci-Strategie (seit 01.12.2026)
+  const wy = r => r.setup ? [r.setup].concat(r.why) : [r.note].concat(r.why);
+  X.sc = { l: res[1].sc, s: res[-1].sc, wl: wy(res[1]), ws: wy(res[-1]) };
   X.gate = gate(X, T);
   const busy = trades.some(t => t.sym === sym && t.strat !== 'fib' && (t.st === 'aktiv' || t.st === 'warte'));
   for (const dir of [1, -1]) {
     const r = res[dir];
-    const ok = !X.gate.length && r.setup && r.sc >= CFG.threshold && r.sc >= res[-dir].sc + CFG.dominance;
+    const ok = !X.gate.length && r.setup && r.sc >= PF.threshold && r.sc >= res[-dir].sc + CFG.dominance;
     X.arm[dir] = ok ? X.arm[dir] + 1 : 0;
     if (ok && X.arm[dir] >= CFG.confirm && !busy && T >= X.cool) { const h = heat(sym, dir, 'core'); if (h) { X.sc.skip = 'Portfolio-Heat: ' + h; continue; } fire(sym, dir, r, A); break; }
   }
@@ -818,12 +924,13 @@ function stopDist(A, P, dir, strat, optD) {
   return d;
 }
 function fire(sym, dir, r, A, opt = {}) {
-  const X = S[sym], P = X.price, tk = X.tick, T = now(), strat = opt.strat || 'core';
-  const d = stopDist(A, P, dir, strat, opt.d);
+  const X = S[sym], P = X.price, tk = X.tick, T = now(), strat = opt.strat || (r.plan ? 'pf' : 'core');
+  const d = r.plan ? r.plan.d : stopDist(A, P, dir, strat, opt.d);
   if (d === null) { X.sc.skip = 'Volatilität zu klein für Gebühren'; return; }
   const dec = Math.max(0, Math.round(-Math.log10(tk))), rd = v => +(Math.round(v / tk) * tk).toFixed(dec);
+  const tps = r.plan ? r.plan.tp : [1, 2, 3].map(k => P + dir * k * d), w = r.plan ? r.plan.w : null;
   const t = { id: sym + '-' + strat + '-' + Math.round(T) + '-' + (++seq), sym, strat, dir, setup: r.setup, score: r.sc, why: r.why.slice(0, 6), t: T,
-    entry: rd(P), d, sl: rd(P - dir * d), sl0: rd(P - dir * d), tp: [1, 2, 3].map(k => rd(P + dir * k * d)),
+    entry: rd(P), d, sl: rd(P - dir * d), sl0: rd(P - dir * d), tp: tps.map(rd), w,
     hit: [0, 0, 0], st: 'warte', fillAt: T + CFG.fillDelay, fill: null, be: false, px: P, r: 0, rg: 0, cost: 0, res: '',
     f: r.f || null, x: r.x || null, regime: (() => { try { const g = btRegime(A); return typeof g === 'string' ? g : null; } catch (e) { return null; } })(), mfe: 0, mae: 0,   // Journal darf nie ein Signal verhindern
     cfg: { fee: CFG.fee, slip: CFG.slip, fillDelay: CFG.fillDelay } };
@@ -871,8 +978,8 @@ function result(t, px, why) {
   const mkt = why !== 'TP3', calc = base => {
     let g = 0, cost = 0;
     for (let i = 0; i < 3; i++) {
-      const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? CFG.slip : 0));
-      g += t.dir * (ex - base) / 3; cost += CFG.fee * (base + ex) / 3;
+      const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? CFG.slip : 0)), wi = t.w ? t.w[i] : 1 / 3;   // Teilverkauf je Ziel (neu 30/30/40, alt je ⅓)
+      g += t.dir * (ex - base) * wi; cost += CFG.fee * (base + ex) * wi;
     }
     const q = v => Math.round(v / t.d * 100) / 100;
     return { gross: q(g), cost: q(cost), net: q(g - cost) };
@@ -948,17 +1055,17 @@ onmessage = e => {
 /* ===================== BACKTEST =====================
    Läuft in einem eigenen Worker. Nutzt dieselben Funktionen wie live (analyse, score, fibParts, fibDecide, stopDist, result).
    Historisch nicht verfügbar: Orderbuch, Liquidationen, Funding → 0. CVD aus Taker-Kaufvolumen der 1H-Kerzen. Portfolio-Heat wird im Backtest nicht simuliert (pro Symbol). */
-const BT_VARIANTS = [
-  { key: 'core', name: 'Standard-Engine (Handbuch-Confluence)', core: true },
-  { key: 'fibA', name: 'A · Fib rein (Zone + Ablehnungskerze)' },
-  { key: 'fibB', name: 'B · Fib + Daily-Trend', trend: true },
-  { key: 'fibC', name: 'C · Fib + Trend + Volumen', trend: true, need: ['volOk'] },
-  { key: 'fibD', name: 'D · Fib + Trend + RSI', trend: true, need: ['rsiOk'] },
-  { key: 'fibE', name: 'E · Fib + Trend + Cluster/Confluence', trend: true, need: ['clusterConf'] },
-  { key: 'fibF', name: 'F · Fib + Trend + CVD', trend: true, need: ['cvd'] },
-  { key: 'fibG', name: 'G · Fib + Trend + MACD', trend: true, need: ['macdOk'] },
-  { key: 'fib', name: 'H · Fibonacci voll (live nur Beobachtung)', full: true }
+const BT_VARIANTS = [   // Tests aus dem Strategie-Dokument (Teil 19); Test 7 = vollständige Kombination = live; Test 8/10 = Aufschlüsselung Long/Short und Marktphase
+  { key: 'pf', name: 'Neu · Pullback-Fibonacci vollständig (live, Test 7)', pf: { trend: true, struct: true, fib: true, score: true } },
+  { key: 'pf1', name: 'Test 1 · Pullback ohne Fibonacci (EMA-Pullback, Ziele 1R/2R/3R)', pf: { trend: true, struct: true, fib: false } },
+  { key: 'pf2', name: 'Test 2 · Fibonacci ohne Trendfilter', pf: { fib: true } },
+  { key: 'pf3', name: 'Test 3 · Fibonacci + EMA 50/200', pf: { trend: true, fib: true } },
+  { key: 'pf4', name: 'Test 4 · Fibonacci + EMA + Volumen ≥ 1,5×', pf: { trend: true, fib: true, vol: true } },
+  { key: 'pf5', name: 'Test 5 · Fibonacci + EMA + RSI/MACD', pf: { trend: true, fib: true, mom: true } },
+  { key: 'pf6', name: 'Test 6 · Fibonacci + EMA + Marktstruktur', pf: { trend: true, struct: true, fib: true } },
+  { key: 'core', name: 'Alt · Standard-Engine bis 30.11. (Vergleich)', core: true }
 ];
+const BT_CORE = BT_VARIANTS.find(v => v.core);
 let btAbort = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function btFetch(sym, start, end, prog) {   // Einstiegs-Zeitrahmen (1H) direkt laden
@@ -1036,23 +1143,20 @@ async function btSymbol(sym, m1, startT, endT, prog) {
     if (!A) continue;
     const P = k.c, plan = (v, dir, sc, setup, optD, q) => {
       if (open[v.key] || T < (cool[v.key] || 0)) return;
-      const strat = v.core ? 'core' : 'fib', d = stopDist(A, P, dir, strat, optD);
+      const strat = v.core ? 'core' : 'pf', pl = q && q.plan, d = pl ? pl.d : stopDist(A, P, dir, strat, optD);
       if (d === null || !(d > 0) || !isFinite(d)) return;
-      open[v.key] = { v: v.key, sym, dir, t: T, entry: P, d, sl: P - dir * d, sl0: P - dir * d, tp: [1, 2, 3].map(x => P + dir * x * d),
+      open[v.key] = { v: v.key, sym, dir, t: T, entry: P, d, sl: P - dir * d, sl0: P - dir * d, tp: pl ? pl.tp.slice() : [1, 2, 3].map(x => P + dir * x * d), w: pl ? pl.w : null,
         hit: [0, 0, 0], st: 'warte', fill: null, be: false, score: sc, setup, regime: btRegime(A), seg: seg(T), bar0: i + 1,
         f: q ? q.f : null, x: q ? q.x : null, mfe: 0, mae: 0 };
     };
     // Standard-Engine (Bestätigung: 1 Kerze statt 2 Sekunden)
     const cs = { 1: score(A, 1), '-1': score(A, -1) };
-    for (const dir of [1, -1]) { const q = cs[dir]; if (q.setup && q.sc >= CFG.threshold && q.sc >= cs[-dir].sc + CFG.dominance) { plan(BT_VARIANTS[0], dir, q.sc, q.setup, undefined, q); break; } }
-    // Fibonacci-Varianten
-    const fp = { 1: fibParts(X, A, 1), '-1': fibParts(X, A, -1) };
+    for (const dir of [1, -1]) { const q = cs[dir]; if (q.setup && q.sc >= CFG.threshold && q.sc >= cs[-dir].sc + CFG.dominance) { plan(BT_CORE, dir, q.sc, q.setup, undefined, q); break; } }
+    // Neue Strategie und Tests: je Variante eigene Position (alle Daten nur bis zur aktuellen Kerze)
     for (const v of BT_VARIANTS) {
-      if (v.core) continue;
-      let best = null;
-      for (const dir of [1, -1]) { const p = fp[dir]; if (!p) continue; const dcs = fibDecide(p, v);
-        if (dcs.valid && p.d > 0.5 * A.A5 && p.d < 2.5 * A.A5 && (!best || dcs.sc > best.sc)) best = { dir, sc: dcs.sc, d: p.d, lvl: p.lvl[1] }; }
-      if (best) plan(v, best.dir, best.sc, 'Fibonacci ' + best.lvl, best.d);
+      if (v.core || open[v.key] || T < (cool[v.key] || 0)) continue;
+      const a2 = { 1: pfSetup(A, 1, v.pf), '-1': pfSetup(A, -1, v.pf) };
+      for (const dir of [1, -1]) { const q = a2[dir]; if (q.setup && q.sc >= a2[-dir].sc + CFG.dominance) { plan(v, dir, q.sc, q.setup, undefined, q); break; } }
     }
     if (i % 500 === 0) { prog(i / m1.length); await sleep(0); }
   }
@@ -1102,18 +1206,18 @@ async function backtest(m) {
     info[s] = { bars: r.bars, gaps: r.gaps, from: m1[0].t, to: m1[m1.length - 1].t };
     all.push(...r.trades);
   }
-  const out = { days, startT, endT, syms, info, cfg: { fee: CFG.fee, slip: CFG.slip, threshold: CFG.threshold, fibThreshold: FIB.threshold }, variants: [] };
+  const out = { days, startT, endT, syms, info, cfg: { fee: CFG.fee, slip: CFG.slip, threshold: PF.threshold, coreThreshold: CFG.threshold }, variants: [] };
   for (const v of BT_VARIANTS) {
     const L = all.filter(t => t.v === v.key), by = f => { const g = {}; for (const t of L) { const k = f(t); (g[k] = g[k] || []).push(t); } const o = {}; for (const k in g) o[k] = btStats(g[k]); return o; };
     let eq = 0; const curve = L.filter(t => t.st === 'zu').sort((a, b) => a.ct - b.ct).map(t => [t.ct, eq += t.r]);
     const step = Math.max(1, Math.ceil(curve.length / 300));
     out.variants.push({ key: v.key, name: v.name, all: btStats(L), seg: by(t => t.seg), sym: by(t => t.sym), dir: by(t => t.dir > 0 ? 'Long' : 'Short'),
       regime: by(t => t.regime), quarter: by(t => { const d = new Date(t.t); return d.getUTCFullYear() + ' Q' + (Math.floor(d.getUTCMonth() / 3) + 1); }), score: by(t => t.score >= 90 ? '90–100' : t.score >= 80 ? '80–89' : t.score >= 70 ? '70–79' : '< 70'),
-      robust: btRobust(L), curve: curve.filter((x, i) => i % step === 0 || i === curve.length - 1) });
+      setup: by(t => t.setup || '–'), robust: btRobust(L), curve: curve.filter((x, i) => i % step === 0 || i === curve.length - 1) });
   }
-  out.trades = all.filter(t => t.v === 'fib' || t.v === 'core').slice(-400).map(t => ({ v: t.v, sym: t.sym, dir: t.dir, t: t.t, entry: t.entry, sl: t.sl0, tp: t.tp, res: t.res, r: t.r, score: t.score, regime: t.regime, seg: t.seg }));
+  out.trades = all.filter(t => t.v === 'pf' || t.v === 'core').slice(-400).map(t => ({ v: t.v, sym: t.sym, dir: t.dir, t: t.t, entry: t.entry, sl: t.sl0, tp: t.tp, res: t.res, r: t.r, score: t.score, regime: t.regime, seg: t.seg }));
   const rd2 = v => fin(v) ? Math.round(v * 100) / 100 : null;   // Journal: Standard-Engine-Trades mit Einzelbedingungen (max. 2000)
-  out.jr = all.filter(t => t.v === 'core' && (t.st === 'zu' || t.st === 'verpasst')).slice(-2000).map(t => ({ sym: t.sym, dir: t.dir, t: t.t, ct: t.ct, setup: t.setup, score: t.score, regime: t.regime,
+  out.jr = all.filter(t => t.v === 'pf' && (t.st === 'zu' || t.st === 'verpasst')).slice(-2000).map(t => ({ sym: t.sym, dir: t.dir, t: t.t, ct: t.ct, setup: t.setup, score: t.score, regime: t.regime,
     st: t.st, res: t.res, r: rd2(t.r), mfe: rd2(t.mfe), mae: rd2(t.mae), hold: t.hold, hit: t.hit.map(h => !!h), f: t.f, x: t.x, seg: t.seg }));
   post('bt', { phase: 'done', res: out });
 }
@@ -1122,7 +1226,7 @@ async function backtest(m) {
 /* ===================== ALTCOIN INTELLIGENCE SCANNER =====================
    Eigener Worker (Engine-Code + dieser Teil). Live-Scan und Backtest benutzen DENSELBEN Code-Pfad:
    prep() rechnet alle Indikatoren einmal, modules() liest nur Werte bis zum aktuellen Index (kein Look-ahead).
-   Trend Daily → Struktur 4H → Einstieg 1H (wie der Hauptbot). Entry/SL/TP nur aus den Handbuch-Regeln der Engine.
+   Setup = Pullback-Fibonacci-Strategie des Swing Bots (Trend 4H, Impuls, Fib-Zone, Bestätigung 1H). Entry/SL/TP identisch zur Engine.
    Komponenten: Collector · Filter · Module A–H · Fibonacci · Breakout/Fakeout · Orderflow · Stufen · Risiko · Papier · Statistik · Backtest */
 const SCV = 'alt-2.0';                                       // Version der Scanner-Regeln (wird mit jedem Papier-Trade gespeichert)
 const SCD = { minVol: 20e6, maxSpread: 0.001, minDepth: 100000, minDays: 60, maxOpen: 5, maxBeta: 4, maxSector: 2, maxCluster: 2, corrMax: 0.8, shortlist: 25, top: 10 };
@@ -1406,25 +1510,25 @@ function breakout(h4, K, dir, A4) {                          // echter Ausbruch 
   return { ok: false, lvl };
 }
 
-/* ---------- 5. Setup (Handbuch-Regeln der Engine) + R:R-Prüfung + Stufe ---------- */
-function setupFor(sym, h1, h4, d, P, fund, T, dir) {
+/* ---------- 5. Setup (Pullback-Fibonacci-Strategie der Engine) + Hindernis-Prüfung + Stufe ---------- */
+function setupFor(sym, h1, h4, d, P, fund, T, dir, mkt) {   // Pullback-Fibonacci-Strategie – identisch zum Swing Bot (mkt = BTC in Trade-Richtung)
   const lastClosed = Math.floor(T / TFS.e) * TFS.e - TFS.e, c1 = closed(h1, TFS.e, T);
   if (!c1.length || c1[c1.length - 1].t !== lastClosed) return { note: 'Daten nicht aktuell', stale: true };
   if (d.length < 60 || h4.length < 140 || c1.length < 100) return { note: 'zu wenig Kerzen' };
   const A = analyse({ sym, c: { e: c1, m: h4, t: d }, price: P, tr: [], liq: [], imb: 0, fund }, T); if (!A) return { note: 'zu wenig Kerzen' };
-  const r = score(A, dir);
-  if (!r.setup || r.sc < CFG.threshold) return { note: 'wartet auf Einstieg (Handbuch ' + r.sc + '/' + CFG.threshold + ')', hsc: r.sc };
-  const dd = stopDist(A, P, dir, 'core'); if (dd === null) return { note: 'Stop zu weit (> 2,5 ATR) oder zu eng', hsc: r.sc };
-  const tp = [1, 2, 3].map(k => P + dir * k * dd), sr = srLevels(h4, 3), obs = (dir > 0 ? sr.hi : sr.lo).filter(v => dir * (v - P) > 0.1 * dd);
+  const r = pfSetup(A, dir, PFV.full, mkt);
+  if (!r.setup) return { note: r.note || 'wartet auf Setup', hsc: r.sc };
+  const pl = r.plan, dd = pl.d, tp = pl.tp, sr = srLevels(h4, 3);
+  const obs = (dir > 0 ? sr.hi : sr.lo).filter(v => dir * (v - P) > 0.1 * dd && dir * (tp[0] - v) > 0.1 * dd);   // Hindernisse zwischen Einstieg und TP1 (TP1 = Swing-Hoch selbst)
   const first = obs.length ? (dir > 0 ? Math.min(...obs) : Math.max(...obs)) : null;
-  return { setup: r.setup, hsc: r.sc, d: dd, entry: P, sl: P - dir * dd, tp, hwhy: r.why.slice(0, 5), obstacle: first,
-    obsBefore: first == null ? 0 : dir * (first - tp[0]) < 0 ? 1 : dir * (first - tp[1]) < 0 ? 2 : dir * (first - tp[2]) < 0 ? 3 : 0 };
+  return { setup: r.setup, hsc: r.sc, d: dd, entry: P, sl: pl.sl, tp, w: pl.w, hwhy: r.why.slice(0, 5), f: r.f, x: r.x, obstacle: first,
+    obsCrit: first != null && dir * (first - P) < dd };
 }
 function grade(R, su, btcAlarm, btcStale) {
   const warn = R.warn.slice();
   if (btcStale) warn.push({ k: 'btcdata', txt: 'BTC-Daten fehlen oder sind veraltet – keine Freigabe', crit: true });
-  if (su && su.setup && su.obsBefore === 1) warn.push({ k: 'rr', txt: 'Widerstand vor TP1 – zu geringes Chance-Risiko', crit: true });
-  else if (su && su.setup && su.obsBefore) warn.push({ k: 'rr2', txt: (R.dir > 0 ? 'Widerstand' : 'Support') + ' vor TP' + su.obsBefore, crit: false });
+  if (su && su.setup && su.obsCrit) warn.push({ k: 'rr', txt: (R.dir > 0 ? 'Widerstand' : 'Support') + ' näher als 1R – zu geringes Chance-Risiko', crit: true });
+  else if (su && su.setup && su.obstacle != null) warn.push({ k: 'rr2', txt: (R.dir > 0 ? 'Widerstand' : 'Support') + ' vor TP1', crit: false });
   if (su && su.stale) warn.push({ k: 'data', txt: 'Unzureichende Datenqualität (Kerzen nicht aktuell)', crit: true });
   const crit = warn.filter(w => w.crit).length, has = !!(su && su.setup);
   let g = has && R.score >= 80 && !crit && R.pos >= 5 ? 'A+' : has && R.score >= 70 && !crit ? 'A' : R.score >= 60 || has ? 'B' : '–';
@@ -1448,7 +1552,7 @@ function riskCheck(c, open, retOf, btcRet, cfg) {
 /* ---------- 7. Papier-Trades: Long und Short, Gebühren, Slippage aus Spread, Funding, MAE/MFE ---------- */
 function alCalc(t, px, why) {
   const mkt = why !== 'TP3', fee = t.fee, slip = t.slip;
-  const one = base => { let g = 0, c = 0; for (let i = 0; i < 3; i++) { const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? slip : 0)); g += t.dir * (ex - base) / 3; c += fee * (base + ex) / 3; }
+  const one = base => { let g = 0, c = 0; for (let i = 0; i < 3; i++) { const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? slip : 0)), wi = t.w ? t.w[i] : 1 / 3; g += t.dir * (ex - base) * wi; c += fee * (base + ex) * wi; }
     const q = v => Math.round(v / t.d * 100) / 100, fr = Math.round((t.fundR || 0) * 100) / 100; return { gross: q(g), cost: q(c), fund: fr, net: Math.round((q(g) - q(c) - fr) * 100) / 100 }; };
   return { e: one(t.entry), f: one(t.fill) };
 }
@@ -1477,7 +1581,7 @@ function mkTrade(c, T) {
   const slip = clamp((c.spread || 0.0004) / 2 + 0.0002, 0.0003, 0.002);
   const t = { id: 'ALT-' + c.sym + '-' + (c.dir > 0 ? 'L' : 'S') + '-' + T, v: SCV, sym: c.sym, sec: c.sec, dir: c.dir, t: T, tick: tk, entry: rd(c.su.entry), d: c.su.d,
     sl: rd(c.su.sl), sl0: rd(c.su.sl), tp: c.su.tp.map(rd), hit: [0, 0, 0], st: 'aktiv', fill: c.su.entry * (1 + c.dir * slip), be: false, px: c.p, fee: CFG.fee, slip, fundR: 0,
-    setup: c.su.setup, score: c.score, grade: c.grade, regime: c.regime, beta: c.beta, mods: c.mods, warn: c.warnTxt || [], why: (c.why || []).slice(0, 4), res: '', mfe: 0, mae: 0,
+    setup: c.su.setup, w: c.su.w || null, f: c.su.f || null, strat: c.su.f ? 'pf' : 'alt', pfsc: c.su.hsc, score: c.score, grade: c.grade, regime: c.regime, beta: c.beta, mods: c.mods, warn: c.warnTxt || [], why: (c.why || []).slice(0, 4), res: '', mfe: 0, mae: 0,
     x: jrX(c), alarm0: AL.btc && !c.bt ? AL.btc.alarm || 0 : null };
   const ok = [t.entry, t.sl, ...t.tp, t.d].every(fin) && t.d > 0 && t.dir * (t.entry - t.sl) > 0 && t.tp.every((p, i) => t.dir * (p - (i ? t.tp[i - 1] : t.entry)) > 0);
   return ok ? t : null;
@@ -1544,7 +1648,7 @@ function alEval() {
     r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
     const V = { d: r.d, h4: r.h4, iD: r.d.length - 1, i4: r.h4.length - 1, I: r.I, P, h1: h1c, fund: (AL.prem[r.s] || {}).f != null ? AL.prem[r.s].f : r.fund, oi: r.oi, ls: r.ls, liq: r.liq, ob: r.ob };
     const Lm = modules(V, 1, ctx), Sm = modules(V, -1, ctx), R = Lm.score >= Sm.score ? Lm : Sm, other = R === Lm ? Sm : Lm;
-    const su = stale ? { note: 'Kurs veraltet (> 60 s)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, V.fund, T2, R.dir) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
+    const su = stale ? { note: 'Kurs veraltet (> 60 s)', stale: true } : h1c ? setupFor(r.s, r.h1, r.h4, r.d, P, V.fund, T2, R.dir, btc ? (R.dir > 0 ? btc.regime === 'Bull' : btc.regime === 'Bär') : null) : { note: r.h1 ? '1H-Daten lückenhaft' : 'keine 1H-Daten', stale: !!r.h1 };
     cand.push(candidate(r, R, other, su, btc, P));
   }
   const gOrd = { 'A+': 0, 'A': 1, 'B': 2, '–': 3 };
@@ -1686,7 +1790,7 @@ async function abRun(m) {
       const j = c.map.get(T - H); if (j === undefined) continue;
       const h1 = c.h1.slice(Math.max(0, j - 299), j + 1);
       const V2 = Object.assign({}, V, { h1 }), R2 = modules(V2, R.dir, ctx, av);
-      const su = setupFor(c.s, h1, c.h4.slice(Math.max(0, c.p4 - 299), c.p4 + 1), c.d.slice(Math.max(0, c.pD - 299), c.pD + 1), V.P, V.fund, T, R.dir);
+      const su = setupFor(c.s, h1, c.h4.slice(Math.max(0, c.p4 - 299), c.p4 + 1), c.d.slice(Math.max(0, c.pD - 299), c.pD + 1), V.P, V.fund, T, R.dir, R.dir > 0 ? btc.regime === 'Bull' : btc.regime === 'Bär');
       if (!su.setup) continue;
       const G = grade(R2, su, btc.alarm), ret = rets(c.I.h4.c, c.p4, 60);
       const cand = { sym: c.s, sec: c.sec, tick: 0, dir: R2.dir, score: R2.score, grade: G.g, su, p: V.P, spread: 0.0006, beta: beta(ret, btc.ret), regime: btc.regime,
@@ -1927,7 +2031,7 @@ function renderLog() {
     const re = t.re != null ? t.re : t.r;
     const res = t.st === 'zu' ? `<td class="${re > 0 ? 'pos' : re < 0 ? 'neg' : ''}" title="ab Entry: brutto ${sign(t.reg != null ? t.reg : t.rg || 0)} R · Gebühren ${(t.costE != null ? t.costE : t.cost || 0).toFixed(2)} R · realistisch (Einstieg +10 s): ${sign(t.r)} R">${sign(re)} R</td>` : t.st === 'verpasst' ? '<td>–</td>' : `<td>${sign(live)} R</td>`;
     const rc = t.st === 'zu' ? (re > 0 ? 'rw' : re < 0 ? 'rl' : 're0') : t.st === 'verpasst' ? 'rm' : '';
-    return `<tr class="${rc}"><td>${when(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${t.strat === 'fib' ? '<span class="fibtag">FIB</span>' : 'Standard'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + when(t.ct)}</td>${res}</tr>`;
+    return `<tr class="${rc}"><td>${when(t.t, true)}</td><td>${NAME[s]}</td><td class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</td><td>${t.strat === 'pf' ? 'Pullback-Fib' : t.strat === 'fib' ? '<span class="fibtag">FIB alt</span>' : 'Alt (bis 30.11.)'}</td><td>${fp(s, t.entry)}</td><td>${fp(s, t.sl0)}</td>${t.tp.map((p, i) => `<td class="${t.hit[i] ? 'h' : ''}">${fp(s, p)}</td>`).join('')}<td>${t.score}</td><td>${open ? (t.st === 'warte' ? 'Signal' : 'läuft') : esc(t.res) + ' · ' + when(t.ct)}</td>${res}</tr>`;
   }).join('')}</tbody></table>`;
   $('log').innerHTML = html + renderStats();
 }
@@ -1943,8 +2047,8 @@ function renderStats() {
   const a = stats(hist), since = new Date(Math.min(...hist.map(t => t.t))).toLocaleDateString('de-CH');
   const row = (lab, x) => `<tr><td>${lab}</td><td>${x.n}</td><td>${x.miss}</td><td>${x.n ? Math.round(x.wr * 100) + ' %' : '–'}</td><td>${x.n ? sign(x.exp) + ' R' : '–'}</td><td>${x.n ? (x.pf === Infinity ? '∞' : x.pf.toFixed(2)) : '–'}</td><td>${x.n ? sign(x.sum) + ' R' : '–'}</td></tr>`;
   const grp = (f) => stats(hist.filter(f));
-  const rows = [row('Alle', a), row('Standard-Engine', grp(t => t.strat !== 'fib')), row('Fibonacci', grp(t => t.strat === 'fib')), ...SYMS.map(s => row(NAME[s], grp(t => t.sym === s))), row('Long', grp(t => t.dir > 0)), row('Short', grp(t => t.dir < 0)),
-    ...['Trend-Pullback', 'EMA-Bounce', 'Breakout-Retest', 'Liquidity Sweep'].map(x => row(x, grp(t => t.setup === x))), row('Squeeze-Ausbruch', grp(t => /^Squeeze/.test(t.setup || ''))), row('Fib Golden Zone (50–61,8 %)', grp(t => /50 %|61,8 %/.test(t.setup || ''))), row('Fib 38,2 % / 78,6 %', grp(t => /38,2 %|78,6 %/.test(t.setup || ''))),
+  const rows = [row('Alle', a), row('Pullback-Fibonacci (neu)', grp(t => t.strat === 'pf')), row('Alte Engine (bis 30.11.)', grp(t => t.strat !== 'pf')), ...SYMS.map(s => row(NAME[s], grp(t => t.sym === s))), row('Long', grp(t => t.dir > 0)), row('Short', grp(t => t.dir < 0)),
+    row('Golden Pocket (61,8–70,5 %)', grp(t => t.strat === 'pf' && t.setup === 'Golden Pocket')), row('Fib 38,2 % / 50 %', grp(t => t.strat === 'pf' && /38,2 %|50 %/.test(t.setup || ''))),
     row('Score 70–79', grp(t => t.score < 80)), row('Score 80–89', grp(t => t.score >= 80 && t.score < 90)), row('Score 90–100', grp(t => t.score >= 90))].join('');
   const warn = a.n < 30 ? `<p class="warn">Erst ${a.n} abgeschlossene Trades – statistisch noch nicht aussagekräftig. Ab ca. 100 Trades lässt sich beurteilen, ob der Bot einen echten Vorteil hat. Ein Score von 90 bedeutet nicht 90 % Gewinnchance; ob höhere Scores besser abschneiden, zeigen erst die Zeilen „Score …“.</p>` : a.exp <= 0 ? `<p class="warn">Erwartungswert netto ≤ 0: Der Bot hat in den bisherigen ${a.n} Trades keinen Vorteil gezeigt. Nicht mit echtem Geld handeln.</p>` : '';
   return `<div class="stats"><h3>Gesamtstatistik Papier-Trades seit ${since} · realistisch gerechnet</h3>
@@ -1955,11 +2059,10 @@ function renderStats() {
 }
 
 /* ---------- Kopfzeile ---------- */
-function fibTxt(x) {           // warum Fibonacci gerade 0 zeigt bzw. wo es steht
-  const st = x.fst; if (!st) return '';
-  const up = /Korrektur|Zone|Setup|gelaufen/.test(st.l), dn = /Korrektur|Zone|Setup|gelaufen/.test(st.s);
-  const pick = up && (!dn || (x.fl || 0) >= (x.fs || 0)) ? '↑ ' + st.l : dn ? '↓ ' + st.s : /läuft/.test(st.s) ? '↓ ' + st.s : /läuft/.test(st.l) ? '↑ ' + st.l : '↓ ' + st.s;
-  return ` <span class="fibst">(${esc(pick)})</span>`;
+function fibTxt(x) {           // Status der Pullback-Fibonacci-Strategie: woran ein Setup gerade scheitert bzw. was fehlt
+  const blk = w => w && w[0] && /^(Trend|Marktstruktur|kein|Impuls bricht)/.test(w[0]) ? 1 : 0;
+  const c = [['↑', x.wl || [], x.l || 0], ['↓', x.ws || [], x.s || 0]].sort((a, b) => (b[2] - a[2]) || (blk(a[1]) - blk(b[1])));
+  return c[0][1][0] ? ` <span class="fibst">(${esc(c[0][0] + ' ' + c[0][1][0])})</span>` : '';
 }
 function renderTop() {
   if (!state) return;
@@ -1976,7 +2079,7 @@ function renderTop() {
     ag.title = 'Zeit seit dem letzten Trade auf Binance';
     
     const paused = x.gate && x.gate.length;
-    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span> · Fib (nur Beobachtung) <span class="l">${x.fl || 0}</span>/<span class="s">${x.fs || 0}</span>${fibTxt(x)}`;
+    $('sc-' + s).innerHTML = !x.ok ? '' : !x.rdy ? 'sammelt Daten …' : `${paused ? `<span class="pz" title="${esc(x.gate.join(' · '))}">Signale pausiert: ${esc(x.gate[0])}</span> · ` : '<span class="on">Signale aktiv</span> · '}Pullback-Fib Long <span class="l">${x.l}</span> · Short <span class="s">${x.s}</span>${fibTxt(x)}`;
     $('na-' + s).style.display = x.ok ? 'none' : 'flex';
   }
 }
@@ -1991,7 +2094,7 @@ function renderDiag() {
   if ($('diag').hidden) return;
   const sys = `<div><b>Verbindung zu Binance</b>${P('Server-Zeit', g.time || '–')}${P('Kerzen-Historie (REST)', g.rest === 'ok' ? 'ok' : g.rest === 'fehler' ? 'fehler: ' + (g.restErr || '') : g.rest || '–')}${P('Live-Trades & Kerzen', g.wsM || '–')}${P('Orderbuch', g.wsP || '–')}${P('Ersatzquelle Spot', g.wsF || 'aus')}${P('Verworfene Events (ungültig / doppelt)', (g.bad || 0) + ' / ' + (g.dup || 0), '')}${P('Kerzen nachgeladen (Lücken)', String(g.reloads || 0), '')}</div>`;
   const per = SYMS.map(s => { const x = state.sc[s] || {}, src = x.src || {}, sec = x.age == null ? null : x.age / 1000;
-    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1H / 4H / 1D', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${x.fst ? P('Fibonacci Long', x.fst.l, /gültig/.test(x.fst.l) ? 'ok' : '') + P('Fibonacci Short', x.fst.s, /gültig/.test(x.fst.s) ? 'ok' : '') : ''}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
+    return `<div><b>${NAME[s]}</b>${P('Live-Quelle', x.ok === false ? 'nicht gelistet' : x.live || 'keine Daten')}${P('Letztes Update', sec == null ? 'keine Daten' : sec < 3 ? 'ok · vor ' + sec.toFixed(1) + ' s' : 'vor ' + Math.round(sec) + ' s')}${P('Kerzen 1H / 4H / 1D', `${x.n1 || 0} / ${x.n5 || 0} / ${x.n15 || 0}`, '')}${P('Kerzen-Stream Binance', x.kAge == null ? 'keine Daten – Kerzen aus Trades' : x.kAge < 5000 ? 'ok · vor ' + (x.kAge / 1000).toFixed(1) + ' s' : 'verzögert · vor ' + Math.round(x.kAge / 1000) + ' s – Kerzen aus Trades', x.kAge != null && x.kAge < 5000 ? 'ok' : 'mid')}${P('Historie', [...new Set(Object.values(src))].join(', ') || '–')}${x.wl ? P('Strategie Long', (x.wl || [])[0] || '–', x.l >= 70 ? 'ok' : '') + P('Strategie Short', (x.ws || [])[0] || '–', x.s >= 70 ? 'ok' : '') : ''}${P('Verzögerung Binance → hier', x.lag != null ? x.lag + ' ms' : '–', x.lag > 2000 ? 'bad' : 'ok')}${P('Signale', !x.rdy ? 'sammelt Daten' : x.gate && x.gate.length ? 'pausiert: ' + x.gate.join(', ') : 'ok · aktiv', !x.rdy || (x.gate && x.gate.length) ? 'mid' : 'ok')}</div>`; }).join('');
   const hint = state.st === 'live' ? 'Alles verbunden. Daten kommen direkt von Binance Futures, Analyse jede Sekunde.'
     : state.st === 'ersatz' ? 'Binance Futures antwortet nicht – BTC, ETH und Gold laufen über den Binance-Spot-Datenserver weiter. Der Bot wechselt automatisch zurück, sobald Futures wieder erreichbar ist.'
     : 'Keine Live-Daten. Prüfe: Internet an? VPN/Firewall/Adblocker blockiert binance.com? Datei in Chrome geöffnet? Der Bot versucht automatisch weiter, neu zu verbinden.';
@@ -2317,8 +2420,8 @@ const brain = (() => {
 /* ---------- Backtest-Fenster ---------- */
 (() => {
   const btn = $('btOpen'), pane = $('btp');
-  let wk = null, res = store.get('swing-bt', null), running = false, sel = 'fib';
-  const COL = { core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
+  let wk = null, res = store.get('swing-bt', null), running = false, sel = 'pf';
+  const COL = { pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
   const pct = x => Math.round(x * 100) + ' %', sg = x => (x > 0 ? '+' : '') + x.toFixed(2);
   const pf = x => x >= 99 ? '∞' : x.toFixed(2);
   pane.innerHTML = `<div class="btin">
@@ -2364,7 +2467,7 @@ const brain = (() => {
     const xs = vs.flatMap(v => v.curve.map(p => p[0])), ys = vs.flatMap(v => v.curve.map(p => p[1])).concat([0]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 900, H = 260, pad = 36;
     const X = t => pad + (t - x0) / Math.max(1, x1 - x0) * (W - pad - 10), Y = v => 10 + (y1 - v) / Math.max(1e-9, y1 - y0) * (H - 40);
-    const lines = vs.map(v => `<polyline fill="none" stroke="${COL[v.key]}" stroke-width="${v.key === 'fib' || v.key === 'fibA' || v.key === 'core' ? 2.2 : 1.2}" opacity="${v.key === 'fib' || v.key === 'fibA' || v.key === 'core' ? 1 : 0.55}" points="${v.curve.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
+    const lines = vs.map(v => `<polyline fill="none" stroke="${COL[v.key]}" stroke-width="${v.key === 'pf' || v.key === 'pf1' || v.key === 'core' ? 2.2 : 1.2}" opacity="${v.key === 'pf' || v.key === 'pf1' || v.key === 'core' ? 1 : 0.55}" points="${v.curve.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ')}"/>`).join('');
     const d0 = new Date(x0).toLocaleDateString('de-CH'), d1 = new Date(x1).toLocaleDateString('de-CH');
     return `<svg viewBox="0 0 ${W} ${H}" class="btsvg" role="img" aria-label="Kapitalkurve in R je Variante">
       <line x1="${pad}" x2="${W - 10}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(255,255,255,.25)" stroke-dasharray="4 4"/>
@@ -2374,16 +2477,17 @@ const brain = (() => {
   }
   function render() {
     if (!res) return;
-    const H = res.variants.find(v => v.key === 'fib'), [cls, txt] = verdict(H), Cv = res.variants.find(v => v.key === 'core'), [ccls, ctxt] = Cv ? verdict(Cv) : ['mid', '–'];
+    const H = res.variants.find(v => v.key === 'pf') || res.variants.find(v => v.key === 'fib') || res.variants[0], [cls, txt] = verdict(H), Cv = res.variants.find(v => v.key === 'core'), [ccls, ctxt] = Cv ? verdict(Cv) : ['mid', '–'];
     const v = res.variants.find(x => x.key === sel) || H, rb = v.robust;
     const grp = (title, o, order) => { const ks = order || Object.keys(o); const rows = ks.filter(k => o[k]).map(k => row(k, o[k])).join(''); return rows ? `<h3>${title}</h3><div class="scroll"><table class="st">${HEAD}${rows}</table></div>` : ''; };
     $('btOut').innerHTML = `
       <p class="note">Zeitraum ${new Date(res.startT).toLocaleDateString('de-CH')} – ${new Date(res.endT).toLocaleDateString('de-CH')} (${res.days} Tage) · ${res.syms.map(s => NAME[s] + ' ' + (res.info[s] ? (res.info[s].note || (res.info[s].bars + ' Kerzen' + (res.info[s].gaps ? ', ' + res.info[s].gaps + ' Lücken' : ''))) : '')).join(' · ')}</p>
-      <div class="btv ${ccls}"><b>Standard-Engine (Handbuch, live):</b> ${ctxt}</div>
-      <div class="btv ${cls}"><b>Fibonacci voll (live abgeschaltet, nur Beobachtung):</b> ${txt}</div>
+      ${res.variants.some(x => x.key === 'pf') ? '' : '<p class="warn">Dieser Backtest stammt noch von der alten Strategie. Bitte neu starten.</p>'}
+      ${res.variants.some(x => x.key === 'pf') ? `<div class="btv ${cls}"><b>Neue Pullback-Fibonacci-Strategie (live):</b> ${txt}</div>` : ''}
+      <div class="btv ${ccls}"><b>Alte Standard-Engine (Vergleich):</b> ${ctxt}</div>
       <h3>Alle Varianten · netto nach Gebühren und Slippage, in R</h3>
       <div class="scroll"><table class="st">${HEAD.replace('<th>Gruppe</th>', '<th>Variante</th>').replace('<th>t-Wert</th>', '<th>t-Wert</th><th>Test: Erwartung</th><th>Test: PF</th>')}${res.variants.map(x => row(`<button class="lnk${x.key === sel ? ' on' : ''}" data-k="${x.key}">${esc(x.name)}</button>`, x.all).replace('</tr>', `<td class="${x.seg.Test && x.seg.Test.exp > 0 ? 'pos' : x.seg.Test && x.seg.Test.exp < 0 ? 'neg' : ''}">${x.seg.Test && x.seg.Test.n ? sg(x.seg.Test.exp) + ' R (' + x.seg.Test.n + ')' : '–'}</td><td>${x.seg.Test && x.seg.Test.n ? pf(x.seg.Test.pf) : '–'}</td></tr>`)).join('')}</table></div>
-      <p class="note">So liest du die Tabelle: A ist die Vergleichsbasis (reines Fibonacci). B–G fügen je einen Baustein hinzu – nur wenn eine Variante besser ist als B, bringt ihr Baustein etwas. H ist die volle Fibonacci-Strategie (live abgeschaltet, nur Beobachtung). Live laufen nur Signale der Standard-Engine. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
+      <p class="note">So liest du die Tabelle: Die Tests kommen aus dem Strategie-Dokument. Test 1 prüft, ob Fibonacci überhaupt etwas bringt (gleicher Pullback ohne Fib-Zonen und Fib-Ziele). Test 2 zeigt Fibonacci ohne Trendfilter, Test 3 mit EMA 50/200; Test 4–6 fügen je einen Baustein zu Test 3 hinzu – nur wenn eine Variante besser ist als Test 3, bringt ihr Baustein etwas. «Neu · vollständig» ist Test 7 und läuft live. Test 8 (Long/Short) und Test 10 (Marktphase) stehen unten in den Details. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
       <h3>Kapitalkurve (kumuliert, R)</h3>${curve()}
       <h3>Details: ${esc(v.name)} <span class="note">(Variante in der Tabelle oben anklicken)</span></h3>
       <div class="kpi"><span>Gesamtrendite bei 1 % Risiko <b>${v.all.n ? (v.all.ret >= 0 ? '+' : '') + (v.all.ret * 100).toFixed(1) + ' %' : '–'}</b></span><span>Max. Drawdown <b>${v.all.n ? (v.all.ddPct * 100).toFixed(1) + ' %' : '–'}</b></span><span>Ø Gewinn : Ø Verlust <b>${v.all.rr ? v.all.rr.toFixed(2) : '–'}</b></span><span>Sharpe pro Trade <b>${v.all.n > 1 ? v.all.sharpe.toFixed(2) : '–'}</b></span><span>Sortino pro Trade <b>${v.all.n ? v.all.sortino.toFixed(2) : '–'}</b></span></div>
@@ -2394,13 +2498,14 @@ const brain = (() => {
       ${grp('Long / Short', v.dir, ['Long', 'Short'])}
       ${grp('Nach Marktphase (Daily EMA 200)', v.regime, ['Aufwärtstrend', 'Seitwärts', 'Abwärtstrend'])}
       ${grp('Nach Score', v.score, ['70–79', '80–89', '90–100', '< 70'])}
+      ${grp('Nach Setup', v.setup || {})}
       <div class="btact"><button class="snd" id="btCopy">Ergebnis kopieren</button><span id="btCopied" class="note"></span></div>
       <details><summary>Annahmen des Backtests</summary><ul class="note">
         <li>Daten: Binance-USDT-Futures-Kerzen (1H), daraus 4H und Daily gebildet. 215 Tage Vorlauf für die Indikatoren (Daily-EMA 200).</li>
         <li>Einstieg zur Eröffnung der nächsten 1H-Kerze + ${(res.cfg.slip * 100).toFixed(2)} % Slippage; mehr als 0.3R schlechter = verpasst. Gebühr ${(res.cfg.fee * 100).toFixed(2)} % pro Seite.</li>
         <li>Liegen Stop und Ziel in derselben 1H-Kerze, zählt der Stop. Kurslücken über den Stop werden zum schlechteren Kurs abgerechnet.</li>
         <li>Nicht historisch verfügbar: Orderbuch, Liquidationen, Funding. Sie zählen 0 – live wirken Orderflow und Funding bei der Standard-Engine nur als Filter (Signal wird blockiert, wenn stark dagegen), der Score hängt nicht davon ab. CVD wird aus dem Taker-Kaufvolumen der Kerzen berechnet.</li>
-        <li>Bestätigung 1 Kerze statt 2 Sekunden. Je 1/3 Position bei TP1/TP2/TP3, Break-even nach TP1, Stop auf TP1 nach TP2, max. 7 Tage. Portfolio-Heat (BTC/ETH bzw. Gold/Silber nicht doppelt in dieselbe Richtung, max. 4 offen) gilt live, wird im Backtest aber nicht simuliert – jedes Asset läuft für sich.</li>
+        <li>Neue Strategie: TP1 am Swing-Hoch/-Tief des Impulses, TP2 127,2 %, TP3 161,8 % Extension, Teilverkauf 30 / 30 / 40 %; Test 1 mit festen Zielen 1R/2R/3R. Alte Engine: je ⅓ bei 1R/2R/3R. Break-even nach TP1, Stop auf TP1 nach TP2, max. 7 Tage. Portfolio-Heat (BTC/ETH bzw. Gold/Silber nicht doppelt in dieselbe Richtung, max. 4 offen) gilt live, wird im Backtest aber nicht simuliert – jedes Asset läuft für sich.</li>
         <li>Die Regeln wurden nicht auf diesen Daten optimiert. Die Aufteilung 60/20/20 zeigt, ob das Ergebnis über die Zeit stabil ist.</li></ul></details>`;
     $('btOut').querySelectorAll('button.lnk').forEach(b => b.addEventListener('click', () => { sel = b.dataset.k; render(); }));
     $('btCopy').addEventListener('click', () => {
@@ -2486,9 +2591,9 @@ renderActive(Date.now()); renderLog();
       const liqP = su.entry * (1 - r.dir * (1 / lev - 0.005)), liqOk = r.dir * (su.sl - liqP) > 0;
       tr = `<div class="trd"><div><span>Entry</span><b>${fpx(su.entry, r.tick)}</b></div><div><span>Stop-Loss = Invalidierung</span><b class="neg">${fpx(su.sl, r.tick)}</b> <small>(${(su.d / su.entry * 100).toFixed(1)} %)</small></div>
         <div><span>TP1 · 1R</span><b class="pos">${fpx(su.tp[0], r.tick)}</b></div><div><span>TP2 · 2R</span><b class="pos">${fpx(su.tp[1], r.tick)}</b></div><div><span>TP3 · 3R</span><b class="pos">${fpx(su.tp[2], r.tick)}</b></div>
-        <div><span>Handbuch-Setup</span><b>${esc(su.setup)} (${su.hsc}/100)</b></div></div>
+        <div><span>Pullback-Fib-Setup</span><b>${esc(su.setup)} (${su.hsc}/100)</b></div></div>
         ${z ? `<p>Grösse <b>${z.qty} ${esc(nm(r.sym))}</b> · Wert ${Math.round(z.notional).toLocaleString('de-CH')} USDT · Hebel mind. ${lev}× · Risiko inkl. Kosten <b>${z.risk.toFixed(2)} USDT (1 %)</b> · Gebühren ≈ ${fee.toFixed(2)} USDT · Slippage ≈ ${slp.toFixed(2)} USDT · Funding ≈ ${fday.toFixed(2)} USDT/Tag (${r.fund > 0 === L ? 'zahlst du' : 'erhältst du'}) · Liquidation ≈ ${fpx(liqP, r.tick)} ${liqOk ? '(weit hinter dem Stop)' : '<b class="neg">vor dem Stop – Hebel zu hoch</b>'}</p>` : '<p class="mut">Kontostand eintragen, um Positionsgrösse zu sehen.</p>'}
-        ${su.obstacle != null ? `<p class="mut">Nächster ${L ? 'Widerstand' : 'Support'}: ${fpx(su.obstacle, r.tick)}${su.obsBefore ? ' – liegt vor TP' + su.obsBefore : ''}</p>` : ''}${su.hwhy && su.hwhy.length ? `<p class="mut">Handbuch: ${su.hwhy.map(esc).join(' · ')}</p>` : ''}`;
+        ${su.obstacle != null ? `<p class="mut">Nächster ${L ? 'Widerstand' : 'Support'}: ${fpx(su.obstacle, r.tick)}${su.obsCrit ? ' – näher als 1R' : ' – liegt vor TP1'}</p>` : ''}${su.hwhy && su.hwhy.length ? `<p class="mut">Strategie: ${su.hwhy.map(esc).join(' · ')}</p>` : ''}`;
     }
     return `<div class="ad"><div class="adg">
       <div><h4>Score-Aufschlüsselung · ${r.score}/100 (${r.pos} von 8 Modulen stark)</h4><table class="mt">${modT}</table>
@@ -2535,7 +2640,7 @@ renderActive(Date.now()); renderLog();
       `<div class="afl"><button data-f="0" class="${fdir === 0 ? 'on' : ''}">Alle</button><button data-f="1" class="${fdir === 1 ? 'on' : ''}">Long</button><button data-f="-1" class="${fdir === -1 ? 'on' : ''}">Short</button></div>` +
       (rows ? `<div class="arh"><span>#</span><span>Coin</span><span>Richtung</span><span>Stufe</span><span>Score</span><span class="hv">Volumen</span><span class="hv">OI</span><span>Setup</span></div>${rows}`
         : `<div class="nolog">${busy ? 'Erster Scan läuft – alle Coins werden nacheinander geladen, danach die 25 besten im Detail (Open Interest, Orderbuch, 1H). Dauert ca. 3–5 Minuten, Binance-Limits werden eingehalten.' : 'Noch keine Ergebnisse.'}</div>`) +
-      `<p class="note">Stufe A+ / A = bestätigtes Handbuch-Setup ohne kritische Warnung · B = interessant, aber nicht bestätigt (keine Empfehlung) · Score = Punkte aus 8 unabhängigen Modulen, keine Gewinnwahrscheinlichkeit. Ausgeschlossen: ${ex.vol || 0} zu wenig Umsatz, ${ex.spread || 0} Spread zu gross, ${ex.young || 0} zu jung, ${ex.data || 0} Daten nicht aktuell.</p>
+      `<p class="note">Stufe A+ / A = bestätigtes Pullback-Fibonacci-Setup ohne kritische Warnung · B = interessant, aber nicht bestätigt (keine Empfehlung) · Score = Punkte aus 8 unabhängigen Modulen, keine Gewinnwahrscheinlichkeit. Ausgeschlossen: ${ex.vol || 0} zu wenig Umsatz, ${ex.spread || 0} Spread zu gross, ${ex.young || 0} zu jung, ${ex.data || 0} Daten nicht aktuell.</p>
       <details class="adt" data-k="stat"><summary>Papier-Statistik (${S.n} abgeschlossen, ${S.open} offen)</summary>${warn}<p class="note">Wenn alle ${openT.length} offenen Trades gleichzeitig ihren Stop erreichen: ≈ −${worst.toFixed(2)} R ≈ −${worst.toFixed(2)} % vom Konto (Trades auf Break-even zählen 0).</p><div class="scroll"><table class="st">${sthead}${stTab}</table></div>
         ${list ? `<div class="scroll"><table class="st"><thead><tr><th>Zeit</th><th>Coin</th><th>Richtung</th><th>Stufe</th><th>Entry</th><th>SL</th><th>TP1 / TP2 / TP3</th><th>Status</th><th>MFE / MAE</th><th>Ergebnis</th></tr></thead><tbody>${list}</tbody></table></div>` : ''}
         <p class="note">Nur Stufe A/A+ wird als Papier-Trade erfasst · Gebühren ${(m.fee * 100).toFixed(2)} % pro Seite · Slippage aus dem Spread · Funding wird stündlich anteilig abgezogen · ein Trade zählt erst als Erfolg nach allen Teilverkäufen.</p></details>
@@ -2555,7 +2660,7 @@ renderActive(Date.now()); renderLog();
     const form = `<div class="btact"><label>Zeitraum <select id="abDays">${opt(180, abD, '180 Tage')}${opt(365, abD, '365 Tage')}${opt(730, abD, '730 Tage')}</select></label>
       <label>Coins <select id="abCoins">${opt(20, abC, 'Top 20')}${opt(30, abC, 'Top 30')}${opt(50, abC, 'Top 50')}</select></label>
       <button class="snd" id="abGo">Backtest starten</button>${BT && BT.prog && !BT.res ? '<button class="snd" id="abStop">Abbrechen</button>' : ''}</div>
-      <p class="note">Gleiche Module und Handbuch-Regeln wie live, chronologisch Stunde für Stunde, Gebühren, Slippage 0,06 %, echtes historisches Funding. Nicht verfügbar: Open Interest, Long/Short-Ratio, Liquidationen, Orderbuch (Score wird auf die übrigen Module skaliert). <b>Survivorship-Bias:</b> Binance liefert nur heute gelistete Coins – gelöschte Verlierer fehlen, die Ergebnisse sind eher zu gut.</p>`;
+      <p class="note">Gleiche Module und Pullback-Fibonacci-Regeln wie live, chronologisch Stunde für Stunde, Gebühren, Slippage 0,06 %, echtes historisches Funding. Nicht verfügbar: Open Interest, Long/Short-Ratio, Liquidationen, Orderbuch (Score wird auf die übrigen Module skaliert). <b>Survivorship-Bias:</b> Binance liefert nur heute gelistete Coins – gelöschte Verlierer fehlen, die Ergebnisse sind eher zu gut.</p>`;
     let body = '';
     if (BT && BT.err) body = `<p class="warn">Fehler: ${esc(BT.err)}</p>`;
     else if (BT && BT.prog && !BT.res) { const p = BT.prog; body = `<p class="note">${p.phase === 'load' ? 'Lade ' + esc(nm(p.s)) + ' (' + (p.i + 1) + '/' + p.n + ') ' + Math.round((p.p || 0) * 100) + ' %' : 'Rechne … ' + Math.round((p.p || 0) * 100) + ' %'}</p>`; }
@@ -2596,6 +2701,13 @@ renderActive(Date.now()); renderLog();
     ['macdOk', 'MACD dreht in Richtung'], ['volOk', 'Volumen ≥ 1,2× Schnitt'], ['cdl', 'Umkehrkerze 1H'], ['bos', 'Break of Structure 1H'], ['rrOk', 'Platz bis zum nächsten Hindernis (≥ 2R)']];
   const SWX = [['rsi', 'RSI 1H (in Richtung)', 1], ['vol', 'Volumen-Faktor 1H', 2], ['adx', 'ADX 4H (Trendstärke)', 1], ['flow', 'Orderflow in Richtung', 2], ['fund', 'Funding in Richtung (bp, hoch = Markt einseitig)', 2],
     ['atr', 'Volatilität: ATR 4H in %', 2], ['ema50', 'Abstand zur EMA50 4H (in ATR)', 2]];
+  const PFF = [['trend', '4H: EMA50/200 und Kurs auf richtiger Seite'], ['struct', '4H-Marktstruktur intakt'], ['brk', 'Impuls bricht vorheriges Hoch/Tief'], ['impBig', 'Starker Impuls (≥ 3 ATR)'],
+    ['impVol', 'Impuls mit Volumen (≥ 1,2×)'], ['zone', 'Pullback in Fib-Zone 38,2–70,5 %'], ['gp', 'Golden Pocket 61,8–70,5 %'], ['ema50', 'EMA50-Konfluenz an der Zone'], ['pbVol', 'Pullback mit weniger Volumen'],
+    ['pbRsi', 'RSI 4H im Pullback über 40'], ['cdl', 'Umkehrkerze 1H'], ['bos', 'Break of Structure 1H'], ['hl', 'Higher Low / Lower High 1H'], ['vol15', 'Volumen der Bestätigung ≥ 1,5×'],
+    ['rsi50', 'RSI 1H über 50'], ['macd', 'MACD dreht'], ['trendD', 'Daily-Trend in Richtung'], ['mkt', 'Markt in Richtung (BTC bzw. Daily)'], ['rr3', 'Chance-Risiko ≥ 1:3']];
+  const PFX = [['ret', 'Pullback-Tiefe (%)', 1], ['leg', 'Impulsgrösse (ATR)', 1], ['rr2', 'Chance-Risiko bis TP2', 2], ['vol', 'Volumen der Bestätigung (×)', 2], ['rsi', 'RSI 1H (in Richtung)', 1],
+    ['age', 'Alter der Reaktion (h)', 0], ['adx', 'ADX 4H', 1], ['atr', 'ATR 4H in %', 2]];
+  const fsetOf = f => !f ? null : 'zone' in f ? 'pf' : 'alt';
   const MOD = [['A', 'Relative Stärke', 15], ['B', 'Volumen', 15], ['C', 'Open Interest', 15], ['D', 'Marktstruktur', 20], ['E', 'Momentum', 10], ['F', 'Volatilität', 10], ['G', 'Derivate', 10], ['H', 'Marktregime', 5]];
   const ALX = [['rsi4', 'RSI 4H (in Richtung)', 1], ['adx', 'ADX 4H (Trendstärke)', 1], ['vr', 'Volumen-Faktor', 2], ['rs', 'Relative Stärke zu BTC (%)', 1], ['fund', 'Funding zugunsten des Trades (bp)', 2], ['beta', 'Beta zu BTC', 2], ['spread', 'Spread (bp)', 1]];
   const sg = v => (v > 0 ? '+' : '') + v.toFixed(2);
@@ -2607,10 +2719,10 @@ renderActive(Date.now()); renderLog();
   /* ---- einheitliches Format für beide Bots ---- */
   const swRec = t => ({ bot: 'Swing', id: t.id || t.sym + t.t, sym: NAME[t.sym] || t.sym, dir: t.dir, t: t.t, ct: t.ct, setup: t.setup || (t.strat === 'fib' ? 'Fibonacci' : '–'), score: t.score, grade: null,
     regime: t.regime || null, st: t.st, res: t.res || '', r: t.st === 'zu' && fin(t.r) ? t.r : null, mfe: t.mfe, mae: t.mae, hold: fin(t.hold) ? t.hold : t.ct && t.t ? Math.round((t.ct - t.t) / 60000) : null,
-    hit: (t.hit || []).map(Boolean), f: t.f || null, x: t.x || null, why: t.why || [], warn: [], entry: t.entry, sl: t.sl0 != null ? t.sl0 : t.sl, tp: t.tp });
+    hit: (t.hit || []).map(Boolean), f: t.f || null, fset: fsetOf(t.f), x: t.x || null, why: t.why || [], warn: [], entry: t.entry, sl: t.sl0 != null ? t.sl0 : t.sl, tp: t.tp });
   const alRec = t => ({ bot: 'Scanner', id: t.id || t.sym + t.t, sym: String(t.sym).replace(/USDT$/, ''), sec: t.sec, dir: t.dir, t: t.t, ct: t.ct, setup: t.setup || '–', score: t.score, grade: t.grade || null,
     regime: t.regime ? 'BTC ' + t.regime : null, st: t.st, res: t.res || '', r: t.st === 'zu' && fin(t.r) ? t.r : null, mfe: t.mfe, mae: t.mae, hold: t.hold, hit: (t.hit || []).map(Boolean),
-    mods: t.mods || null, x: t.x || null, why: t.why || [], warn: t.warn || [], alarm0: t.alarm0, alarm1: t.alarm1, btc1: t.btc1, entry: t.entry, sl: t.sl0 != null ? t.sl0 : t.sl, tp: t.tp });
+    mods: t.mods || null, f: t.f || null, fset: fsetOf(t.f), x: t.x || null, why: t.why || [], warn: t.warn || [], alarm0: t.alarm0, alarm1: t.alarm1, btc1: t.btc1, entry: t.entry, sl: t.sl0 != null ? t.sl0 : t.sl, tp: t.tp });
 
   /* ---- Ursache: warum lief der Trade so? (aus Ausgang + Verlauf MFE/MAE) ---- */
   function cause(t) {
@@ -2645,14 +2757,15 @@ renderActive(Date.now()); renderLog();
   /* ---- Einfluss jeder Bedingung / jedes Indikators: Ø Ergebnis mit vs. ohne ---- */
   function impact(L) {
     const rows = [], z = L.filter(t => t.st === 'zu' && fin(t.r));
-    const sw = z.filter(t => t.f), al = z.filter(t => t.mods), xs = z.filter(t => t.x);
-    for (const [k, lab] of SWF) if (sw.length) rows.push(Object.assign({ grp: 'Swing-Bedingung', nm: lab, yes: 'erfüllt', no: 'nicht erfüllt' }, cmp(sw.filter(t => t.f[k]), sw.filter(t => !t.f[k]))));
+    const al = z.filter(t => t.mods), xs = z.filter(t => t.x);
+    for (const [grp, defs, L2] of [['Swing · Pullback-Fib', PFF, z.filter(t => t.bot === 'Swing' && t.fset === 'pf')], ['Scanner · Pullback-Fib', PFF, z.filter(t => t.bot === 'Scanner' && t.fset === 'pf')], ['Swing · alte Engine', SWF, z.filter(t => t.fset === 'alt')]])
+      if (L2.length) for (const [k, lab] of defs) rows.push(Object.assign({ grp, nm: lab, yes: 'erfüllt', no: 'nicht erfüllt' }, cmp(L2.filter(t => t.f[k]), L2.filter(t => !t.f[k]))));
     for (const [k, lab, mx] of MOD) { const v = al.filter(t => fin(t.mods[k])); if (v.length && v.some(t => t.mods[k] > 0)) rows.push(Object.assign({ grp: 'Scanner-Modul ' + k, nm: lab, yes: '≥ ' + mx / 2 + ' Pkt.', no: '< ' + mx / 2 + ' Pkt.' }, cmp(v.filter(t => t.mods[k] >= mx / 2), v.filter(t => t.mods[k] < mx / 2)))); }
-    for (const [bot, defs] of [['Swing', SWX], ['Scanner', ALX]]) for (const [k, lab, d] of defs) {
-      const v = xs.filter(t => t.bot === bot && fin(t.x[k])); if (v.length < 4) continue;
+    for (const [bot, defs, fs] of [['Swing', PFX, 'pf'], ['Swing', SWX, 'alt'], ['Scanner', ALX, null]]) for (const [k, lab, d] of defs) {
+      const v = xs.filter(t => t.bot === bot && (fs == null || t.fset === fs) && fin(t.x[k])); if (v.length < 4) continue;
       const vals = v.map(t => t.x[k]).sort((a, b) => a - b), med = vals[Math.floor(vals.length / 2)];
       const hi = v.filter(t => t.x[k] >= med), lo = v.filter(t => t.x[k] < med); if (!lo.length) continue;
-      rows.push(Object.assign({ grp: bot + '-Indikator', nm: lab, yes: 'hoch (≥ ' + med.toFixed(d) + ')', no: 'tief' }, cmp(hi, lo)));
+      rows.push(Object.assign({ grp: bot + (fs === 'alt' ? ' · alte Engine' : '') + ' · Indikator', nm: lab, yes: 'hoch (≥ ' + med.toFixed(d) + ')', no: 'tief' }, cmp(hi, lo)));
     }
     return rows.sort((a, b) => (b.lab[0] !== 'zu wenig Daten') - (a.lab[0] !== 'zu wenig Daten') || Math.abs(b.tt) - Math.abs(a.tt));
   }
@@ -2682,7 +2795,7 @@ renderActive(Date.now()); renderLog();
   /* ---- Daten holen ---- */
   let src = 'live', bot = 'Alle', lastKey = '';
   function data() {
-    if (src === 'btsw') { const r = store.get('swing-bt', null); return { L: r && r.jr ? r.jr.map(swRec) : [], info: r && r.jr ? `Backtest Swing Bot (Standard-Engine) · ${r.days} Tage · gerechnet ${dt(r.endT)}` : 'Noch kein Swing-Backtest mit Journal-Daten. Oben auf «Backtest» klicken und neu rechnen.' }; }
+    if (src === 'btsw') { const r = store.get('swing-bt', null); return { L: r && r.jr ? r.jr.map(swRec) : [], info: r && r.jr ? `Backtest Swing Bot (${(r.variants || []).some(v => v.key === 'pf') ? 'neue Pullback-Fibonacci-Strategie' : 'alte Standard-Engine – bitte neu rechnen'}) · ${r.days} Tage · gerechnet ${dt(r.endT)}` : 'Noch kein Swing-Backtest mit Journal-Daten. Oben auf «Backtest» klicken und neu rechnen.' }; }
     if (src === 'btal') { const r = store.get('alt-bt-jr', null); return { L: r && r.jr ? r.jr.filter(t => t.shadow).map(alRec) : [], info: r && r.jr ? `Backtest Scanner · ${r.days} Tage · alle erkannten Setups jeder Stufe (Schattentrades) · gerechnet ${dt(r.at)}` : 'Noch kein Scanner-Backtest mit Journal-Daten. Im Scanner den Backtest neu starten.' }; }
     const ids = new Set(), L = [];
     for (const t of hist.concat(trades)) if ((t.st === 'zu' || t.st === 'verpasst') && t.id && !ids.has(t.id)) { ids.add(t.id); L.push(swRec(t)); }
@@ -2695,9 +2808,9 @@ renderActive(Date.now()); renderLog();
   const gHead = '<tr><th>Gruppe</th><th>Trades</th><th>Treffer</th><th>Ø pro Trade</th><th>Total</th><th>PF</th><th>TP1 erreicht</th><th>Bewertung</th></tr>';
   function card(t) {
     const [c, txt, les] = cause(t), L = t.dir > 0, r = t.r;
-    const cond = t.f ? SWF.map(([k, lab]) => `<li class="${t.f[k] ? 'y' : 'n'}">${t.f[k] ? '✓' : '✗'} ${lab}</li>`).join('') : '';
+    const cond = t.f ? (t.fset === 'pf' ? PFF : SWF).map(([k, lab]) => `<li class="${t.f[k] ? 'y' : 'n'}">${t.f[k] ? '✓' : '✗'} ${lab}</li>`).join('') : '';
     const mods = t.mods ? MOD.map(([k, lab, mx]) => fin(t.mods[k]) ? `<li><span class="jm"><i style="width:${Math.max(0, Math.min(100, t.mods[k] / mx * 100))}%"></i></span> ${k} ${lab}: ${t.mods[k]} / ${mx}</li>` : '').join('') : '';
-    const defs = t.bot === 'Swing' ? SWX : ALX, xs = t.x ? defs.filter(([k]) => fin(t.x[k])).map(([k, lab, d]) => `${lab}: <b>${t.x[k].toFixed(d)}</b>`).join(' · ') : '';
+    const defs = t.bot === 'Scanner' ? ALX : t.fset === 'pf' ? PFX : SWX, xs = t.x ? defs.filter(([k]) => fin(t.x[k])).map(([k, lab, d]) => `${lab}: <b>${t.x[k].toFixed(d)}</b>`).join(' · ') : '';
     const old = !t.f && !t.mods ? '<p class="mut">Dieser Trade stammt von vor dem Journal-Update. Einzelbedingungen und Indikatorwerte wurden damals noch nicht gespeichert.</p>' : '';
     return `<details class="ar jr" data-k="${esc(t.id)}"><summary><span class="jd">${dt(t.t)}</span> <b>${esc(t.bot)}</b> · ${esc(t.sym)} · <span class="${L ? 'L' : 'S'}">${L ? 'LONG' : 'SHORT'}</span> · ${esc(t.setup)} · <span class="${r > 0 ? 'pos' : r < 0 ? 'neg' : 'mut'}">${r != null ? sg(r) + ' R' : '–'}</span> · <span class="jc">${esc(c)}</span></summary>
       <div class="ad">${old}
@@ -2759,12 +2872,13 @@ renderActive(Date.now()); renderLog();
   function csv(L) {
     const q = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }, n2 = v => fin(v) ? v.toFixed(2) : '';
     const head = ['Bot', 'Einstieg', 'Ausstieg', 'Asset', 'Sektor', 'Richtung', 'Setup', 'Score', 'Stufe', 'Marktlage', 'Status', 'Ausgang', 'Ergebnis R', 'Bester Stand R', 'Schlechtester Stand R', 'Dauer h', 'TP1', 'TP2', 'TP3', 'Ursache', 'Erklärung', 'Lehre', 'Begründung', 'Warnungen']
-      .concat(SWF.map(([, l]) => l), MOD.map(([k, l]) => 'Modul ' + k + ' ' + l), SWX.map(([, l]) => 'Swing ' + l), ALX.map(([, l]) => 'Scanner ' + l));
+      .concat(PFF.map(([, l]) => 'Neu: ' + l), PFX.map(([, l]) => 'Neu: ' + l), SWF.map(([, l]) => 'Alt: ' + l), MOD.map(([k, l]) => 'Modul ' + k + ' ' + l), SWX.map(([, l]) => 'Alt Swing ' + l), ALX.map(([, l]) => 'Scanner ' + l));
     const rows = L.slice().sort((a, b) => a.t - b.t).map(t => { const c = cause(t);
       return [t.bot, dt(t.t), dt(t.ct), t.sym, t.sec || '', t.dir > 0 ? 'Long' : 'Short', t.setup, t.score, t.grade || '', t.regime || '', t.st, t.res, n2(t.r), n2(t.mfe), n2(t.mae), fin(t.hold) ? (t.hold / 60).toFixed(1) : '',
         ...t.hit.map(h => h ? 'ja' : 'nein'), c[0], c[1], c[2], (t.why || []).join(', '), (t.warn || []).join(', '),
-        ...SWF.map(([k]) => t.f ? (t.f[k] ? 'ja' : 'nein') : ''), ...MOD.map(([k]) => t.mods && fin(t.mods[k]) ? t.mods[k] : ''),
-        ...SWX.map(([k]) => t.bot === 'Swing' && t.x ? n2(t.x[k]) : ''), ...ALX.map(([k]) => t.bot === 'Scanner' && t.x ? n2(t.x[k]) : '')].map(q).join(';'); });
+        ...PFF.map(([k]) => t.fset === 'pf' ? (t.f[k] ? 'ja' : 'nein') : ''), ...PFX.map(([k]) => t.fset === 'pf' && t.bot === 'Swing' && t.x ? n2(t.x[k]) : ''),
+        ...SWF.map(([k]) => t.fset === 'alt' ? (t.f[k] ? 'ja' : 'nein') : ''), ...MOD.map(([k]) => t.mods && fin(t.mods[k]) ? t.mods[k] : ''),
+        ...SWX.map(([k]) => t.bot === 'Swing' && t.fset === 'alt' && t.x ? n2(t.x[k]) : ''), ...ALX.map(([k]) => t.bot === 'Scanner' && t.x ? n2(t.x[k]) : '')].map(q).join(';'); });
     const blob = new Blob(['﻿' + head.map(q).join(';') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'trade-journal-' + src + '-' + new Date().toISOString().slice(0, 10) + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     $('jrMsg').textContent = rows.length + ' Trades exportiert.';

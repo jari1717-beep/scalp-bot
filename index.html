@@ -186,7 +186,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 02:46</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 12:07</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -737,10 +737,11 @@ function pfSetup(A, dir, V, mkt) {
   x.ret = Math.round(ret * 1000) / 10; x.pbx = pbx; a.ret = ret; a.pbx = pbx;
   if (ret >= 1) return out('Impulsstart unterschritten (100 %) – Setup ungültig', 'INVALIDATED');
   let lvl = PF.zones[0]; for (const z of PF.zones) if (Math.abs(ret - z[0]) < Math.abs(ret - lvl[0])) lvl = z;
-  f.zone = ret >= PF.zMin - 0.02 && ret <= PF.zMax;
+  f.zone = ret >= PF.zMin - 0.02 && ret <= (V.zMax || PF.zMax);
   f.gp = ret >= PF.gp[0] - 0.01 && ret <= PF.gp[1] + 0.01;
   f.emaPb = dir * (pbx - e20m[L5]) <= 0.3 * A5 && dir * (pbx - e50b[L5]) >= -0.5 * A5;
-  if (V.fib && ret > PF.zMax) return out('Pullback zu tief (' + x.ret + ' % > 70,5 %) – Setup ungültig', 'INVALIDATED');
+  const zMax = V.zMax || PF.zMax;   // Testvariante: engere Zonen
+  if (V.fib && ret > zMax) return out('Pullback zu tief (' + x.ret + ' % > ' + (V.zMax ? Math.round((V.zMax - 0.02) * 1000) / 10 : '70,5') + ' %) – Setup ungültig', 'INVALIDATED');
   if (V.fib && !f.zone) return out('Pullback ' + x.ret + ' % – wartet auf Zone ab 38,2 %', 'PULLBACK_ACTIVE');
   if (!V.fib && !f.emaPb) return out('Pullback erreicht EMA20/50 (4H) nicht', 'PULLBACK_ACTIVE');
   a.zone = true;
@@ -779,7 +780,8 @@ function pfSetup(A, dir, V, mkt) {
   const dMin = P * COST / CFG.maxCostR; if (d < dMin) d = dMin;
   const tp = V.fib ? [He.p, Ls.p + dir * 1.272 * leg, Ls.p + dir * 1.618 * leg] : [1, 2, 3].map(q => P + dir * q * d);
   const rr1 = dir * (tp[0] - P) / d, rr2 = dir * (tp[1] - P) / d; x.rr1 = Math.round(rr1 * 100) / 100; x.rr2 = Math.round(rr2 * 100) / 100;
-  if (V.fib && rr1 < PF.minRR) return out('Risiko-Prüfung: Chance-Risiko bis TP1 nur 1:' + rr1.toFixed(1) + ' (mind. 1:2)', 'INVALIDATED');
+  if (V.fib && !V.rrTP2 && rr1 < PF.minRR) return out('Risiko-Prüfung: Chance-Risiko bis TP1 nur 1:' + rr1.toFixed(1) + ' (mind. 1:2)', 'INVALIDATED');
+  if (V.fib && V.rrTP2 && rr2 < PF.minRR) return out('Risiko-Prüfung: Chance-Risiko bis TP2 nur 1:' + rr2.toFixed(1) + ' (mind. 1:2)', 'INVALIDATED');
   if (!V.fib && rr2 < PF.minRR) return out('Risiko-Prüfung: Chance-Risiko nur 1:' + rr2.toFixed(1), 'INVALIDATED');
   f.rr3 = rr1 >= 3; x.adx = A.D5 && fin(A.D5.adx) ? Math.round(A.D5.adx * 10) / 10 : null; x.atr = Math.round(A5 / P * 10000) / 100;
   // Bewertung 0–100 (gleiche Information wird nicht doppelt gezählt)
@@ -789,13 +791,14 @@ function pfSetup(A, dir, V, mkt) {
   add(f.impBig, 4, 'starker Impuls (' + x.leg + ' ATR)'); add(f.impVol, 3, 'Impuls mit Volumen'); add(f.impBody, 3, '');
   add(f.gp, 6, 'Golden Pocket'); add(f.zone && !f.gp, 3, 'Fib ' + lvl[1]); add(f.ema50, 3, 'EMA50-Konfluenz'); add(f.sr, 3, 'frühere ' + (dir > 0 ? 'Unterstützung' : 'Widerstand')); add(f.vp, 3, 'Volumenprofil-Zone');
   add(f.pbVol, 8, 'Pullback mit weniger Volumen'); add(f.pbRsi, 7, '');
-  add(f.vol15, 7, 'Volumen ' + x.vol + '×'); add(!f.vol15 && f.vol12, 4, 'Volumen ' + x.vol + '×'); add(f.buyVol, 3, dir > 0 ? 'Käufer dominieren' : 'Verkäufer dominieren');
+  if (!V.noVol) { add(f.vol15, 7, 'Volumen ' + x.vol + '×'); add(!f.vol15 && f.vol12, 4, 'Volumen ' + x.vol + '×'); add(f.buyVol, 3, dir > 0 ? 'Käufer dominieren' : 'Verkäufer dominieren'); }   // Testvariante ohne Volumen-Bonus
   add(f.rsiRec, 3, 'RSI erholt sich'); add(f.rsi50, 2, ''); add(f.macd, 3, 'MACD dreht'); add(f.macdX, 2, '');
   add(f.mkt, 5, mkt == null ? 'Tages-Momentum' : 'BTC in Richtung'); add(f.rr3, 5, 'CRV TP1 1:' + rr1.toFixed(1)); add(!f.rr3 && rr1 >= 2.5, 3, '');
   why.unshift(cdl || (bos ? bos.kind + ' 1H' : (dir > 0 ? 'Higher Low 1H' : 'Lower High 1H')));
   sc = Math.min(100, Math.round(sc));
   const setup = V.fib ? (f.gp ? 'Golden Pocket' : 'Fib-Pullback ' + lvl[1]) : 'Pullback (EMA)';
-  if (V.score && sc < PF.threshold) return Object.assign(out('Bestätigt, aber Signalqualität ' + sc + ' < ' + PF.threshold, 'SETUP_CONFIRMED'), { sc });
+  const thr = V.noVol ? Math.round(PF.threshold * 0.9) : PF.threshold;   // ohne Volumen max. 90 Punkte → Schwelle anteilig 63
+  if (V.score && sc < thr) return Object.assign(out('Bestätigt, aber Signalqualität ' + sc + ' < ' + thr, 'SETUP_CONFIRMED'), { sc });
   return { sc, setup, why, f, x, a, note: '', state: 'ENTRY_READY', key: a.key, plan: { d, sl: P - dir * d, tp, w: PF.w }, ret, lvl: lvl[1], leg, hi: He.p, lo: Ls.p, pbx };
 }
 /* ---------- Fibonacci-Strategie (läuft parallel, eigene Statistik) ----------
@@ -1106,6 +1109,9 @@ const BT_VARIANTS = [   // Tests aus dem Strategie-Dokument (Teil 19); Test 7 = 
   { key: 'pf4', name: 'Test 4 · Fibonacci + EMA + Volumen ≥ 1,5×', pf: { trend: true, fib: true, vol: true } },
   { key: 'pf5', name: 'Test 5 · Fibonacci + EMA + RSI/MACD', pf: { trend: true, fib: true, mom: true } },
   { key: 'pf6', name: 'Test 6 · Fibonacci + EMA + Marktstruktur', pf: { trend: true, struct: true, fib: true } },
+  { key: 'pf7', name: 'Variante 7a · wie live, aber CRV bis TP2 statt TP1', pf: { trend: true, struct: true, fib: true, score: true, rrTP2: true } },
+  { key: 'pf8', name: 'Variante 7b · wie live, aber nur Zonen 38,2–61,8 %', pf: { trend: true, struct: true, fib: true, score: true, zMax: 0.638 } },
+  { key: 'pf9', name: 'Variante 7c · wie live, aber ohne Volumen-Bonus (Schwelle 63/90)', pf: { trend: true, struct: true, fib: true, score: true, noVol: true } },
   { key: 'core', name: 'Alt · Standard-Engine bis 30.11. (Vergleich)', core: true }
 ];
 const BT_CORE = BT_VARIANTS.find(v => v.core);
@@ -2516,7 +2522,7 @@ const brain = (() => {
 (() => {
   const btn = $('btOpen'), pane = $('btp');
   let wk = null, res = store.get('swing-bt', null), running = false, sel = 'pf';
-  const COL = { pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
+  const COL = { pf7: '#f472b6', pf8: '#facc15', pf9: '#38bdf8', pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
   const pct = x => Math.round(x * 100) + ' %', sg = x => (x > 0 ? '+' : '') + x.toFixed(2);
   const pf = x => x >= 99 ? '∞' : x.toFixed(2);
   pane.innerHTML = `<div class="btin">
@@ -2590,7 +2596,7 @@ const brain = (() => {
       <div class="btv ${ccls}"><b>Alte Standard-Engine (Vergleich):</b> ${ctxt}</div>
       <h3>Alle Varianten · netto nach Gebühren und Slippage, in R</h3>
       <div class="scroll"><table class="st">${HEAD.replace('<th>Gruppe</th>', '<th>Variante</th>').replace('<th>t-Wert</th>', '<th>t-Wert</th><th>Test: Erwartung</th><th>Test: PF</th>')}${res.variants.map(x => row(`<button class="lnk${x.key === sel ? ' on' : ''}" data-k="${x.key}">${esc(x.name)}</button>`, x.all).replace('</tr>', `<td class="${x.seg.Test && x.seg.Test.exp > 0 ? 'pos' : x.seg.Test && x.seg.Test.exp < 0 ? 'neg' : ''}">${x.seg.Test && x.seg.Test.n ? sg(x.seg.Test.exp) + ' R (' + x.seg.Test.n + ')' : '–'}</td><td>${x.seg.Test && x.seg.Test.n ? pf(x.seg.Test.pf) : '–'}</td></tr>`)).join('')}</table></div>
-      <p class="note">So liest du die Tabelle: Die Tests kommen aus dem Strategie-Dokument. Test 1 prüft, ob Fibonacci überhaupt etwas bringt (gleicher Pullback ohne Fib-Zonen und Fib-Ziele). Test 2 zeigt Fibonacci ohne Trendfilter, Test 3 mit EMA 50/200; Test 4–6 fügen je einen Baustein zu Test 3 hinzu – nur wenn eine Variante besser ist als Test 3, bringt ihr Baustein etwas. «Neu · vollständig» ist Test 7 und läuft live. Test 8 (Long/Short) und Test 10 (Marktphase) stehen unten in den Details. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
+      <p class="note">So liest du die Tabelle: Die Tests kommen aus dem Strategie-Dokument. Test 1 prüft, ob Fibonacci überhaupt etwas bringt (gleicher Pullback ohne Fib-Zonen und Fib-Ziele). Test 2 zeigt Fibonacci ohne Trendfilter, Test 3 mit EMA 50/200; Test 4–6 fügen je einen Baustein zu Test 3 hinzu – nur wenn eine Variante besser ist als Test 3, bringt ihr Baustein etwas. «Neu · vollständig» ist Test 7 und läuft live. Die Varianten 7a–7c ändern je genau eine Regel der Live-Strategie (Hypothesen aus dem Backtest vom 01.12.) – eine Variante gilt nur als besser, wenn sie auch im Testabschnitt besser ist. Test 8 (Long/Short) und Test 10 (Marktphase) stehen unten in den Details. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
       ${pbTable()}
       <h3>Kapitalkurve (kumuliert, R)</h3>${curve()}
       <h3>Details: ${esc(v.name)} <span class="note">(Variante in der Tabelle oben anklicken)</span></h3>

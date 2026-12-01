@@ -182,7 +182,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 01:08</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 01:20</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -2721,7 +2721,8 @@ renderActive(Date.now()); renderLog();
     $('nJr').textContent = L.length;
     $('jrSum').innerHTML = all.n ? `<b>${all.n}</b> abgeschlossen · Trefferquote <b>${Math.round(all.wr * 100)} %</b> · Ø <b style="color:${all.avg >= 0 ? 'var(--g)' : 'var(--r)'}">${sg(all.avg)} R</b> · ${verdict(all)[0]}` : '';
     const btn = (k, lab, cur) => `<button data-v="${k}" class="${k === cur ? 'on' : ''}">${lab}</button>`;
-    const iRows = I.map(r => `<tr><td>${esc(r.nm)}<br><span class="mut">${esc(r.grp)}</span></td><td>${esc(r.yes)}: <b class="${r.A.avg > 0 ? 'pos' : r.A.avg < 0 ? 'neg' : ''}">${r.A.n ? sg(r.A.avg) + ' R' : '–'}</b> <span class="mut">(${r.A.n})</span></td><td>${esc(r.no)}: <b class="${r.B.avg > 0 ? 'pos' : r.B.avg < 0 ? 'neg' : ''}">${r.B.n ? sg(r.B.avg) + ' R' : '–'}</b> <span class="mut">(${r.B.n})</span></td><td class="${r.d > 0 ? 'pos' : r.d < 0 ? 'neg' : ''}">${r.A.n && r.B.n ? sg(r.d) + ' R' : '–'}</td><td class="jv ${r.lab[1]}">${r.lab[0]}</td></tr>`).join('');
+    const pc = v => Math.round(v * 100) + ' %', side = (lab, x) => `${esc(lab)}: <b>${x.n ? pc(x.wr) : '–'}</b> Treffer · <b class="${x.avg > 0 ? 'pos' : x.avg < 0 ? 'neg' : ''}">${x.n ? sg(x.avg) + ' R' : '–'}</b> <span class="mut">(${x.n})</span>`;
+    const iRows = I.map(r => `<tr><td>${esc(r.nm)}<br><span class="mut">${esc(r.grp)}</span></td><td>${r.A.n + r.B.n ? pc(r.A.n / (r.A.n + r.B.n)) : '–'}</td><td>${side(r.yes, r.A)}</td><td>${side(r.no, r.B)}</td><td class="${r.A.wr > r.B.wr ? 'pos' : r.A.wr < r.B.wr ? 'neg' : ''}">${r.A.n && r.B.n ? (r.A.wr >= r.B.wr ? '+' : '−') + Math.abs(Math.round((r.A.wr - r.B.wr) * 100)) + ' Pkt.' : '–'}</td><td class="${r.d > 0 ? 'pos' : r.d < 0 ? 'neg' : ''}">${r.A.n && r.B.n ? sg(r.d) + ' R' : '–'}</td><td class="jv ${r.lab[1]}">${r.lab[0]}</td></tr>`).join('');
     const list = L.slice().sort((a, b) => (b.ct || b.t) - (a.ct || a.t)).slice(0, 150);
     box.innerHTML = `<div class="afl" id="jrSrc">${btn('live', 'Papier-Trades live', src)}${btn('btsw', 'Backtest Swing', src)}${btn('btal', 'Backtest Scanner', src)}</div>
       ${src === 'live' ? `<div class="afl" id="jrBot">${btn('Alle', 'Alle', bot)}${btn('Swing', 'Swing Bot', bot)}${btn('Scanner', 'Scanner', bot)}</div>` : ''}
@@ -2730,8 +2731,8 @@ renderActive(Date.now()); renderLog();
       <h3 class="jh">Wo feilen? Automatische Hinweise</h3><ul class="jt">${T.map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul>
       <p class="note">Hinweise sind Muster in vergangenen Trades, keine Garantie. Regeln erst ändern, wenn eine Gruppe belastbar ist. Sonst wird der Bot an Zufall angepasst.</p>
       <h3 class="jh">Welche Bedingungen und Indikatoren entscheiden?</h3>
-      <p class="note">Vergleich: Ø Ergebnis der Trades, bei denen die Bedingung erfüllt bzw. der Wert hoch war, gegen die übrigen. Sortiert nach Deutlichkeit.</p>
-      <div class="logwrap"><table class="jtab"><thead><tr><th>Bedingung / Indikator</th><th>Mit</th><th>Ohne</th><th>Unterschied</th><th>Bewertung</th></tr></thead><tbody>${iRows || '<tr><td colspan="5" class="mut">Keine Indikator-Daten. Sie werden ab diesem Update bei jedem neuen Trade gespeichert.</td></tr>'}</tbody></table></div>
+      <p class="note">Vergleich: Trades, bei denen die Bedingung erfüllt bzw. der Wert hoch war, gegen die übrigen. «Anteil» = wie oft die Bedingung erfüllt war. «Treffer» = Anteil der Trades mit Gewinn nach Gebühren. Sortiert nach Deutlichkeit des Ø-Ergebnisses.</p>
+      <div class="logwrap"><table class="jtab"><thead><tr><th>Bedingung / Indikator</th><th>Anteil der Trades</th><th>Mit</th><th>Ohne</th><th>Treffer-Unterschied</th><th>Ø-Unterschied</th><th>Bewertung</th></tr></thead><tbody>${iRows || '<tr><td colspan="7" class="mut">Keine Indikator-Daten. Sie werden ab diesem Update bei jedem neuen Trade gespeichert.</td></tr>'}</tbody></table></div>
       <h3 class="jh">Welche Trades greifen?</h3>
       ${G.map(d => `<details class="jg"${d.name === 'Strategie / Setup' || d.name === 'Ursache' ? ' open' : ''}><summary>${esc(d.name)}</summary><div class="logwrap"><table class="jtab"><thead>${gHead}</thead><tbody>${d.rows.map(x => gRow(x.k, x.s)).join('')}</tbody></table></div></details>`).join('')}
       <h3 class="jh">Journal: jeder Trade einzeln <span class="mut">(neueste ${list.length})</span></h3>
@@ -2742,7 +2743,7 @@ renderActive(Date.now()); renderLog();
     box.querySelectorAll('#jrBot button').forEach(b => b.onclick = () => { bot = b.dataset.v; render(true); });
     if ($('jrCsv')) $('jrCsv').onclick = () => csv(L);
     if ($('jrCopy')) $('jrCopy').onclick = () => { const x = [`Trade-Analyse · ${D.info}`, `Alle: ${all.n} Trades, Treffer ${Math.round(all.wr * 100)} %, Ø ${sg(all.avg)} R, Total ${sg(all.sum)} R, PF ${pfx(all.pf)}, t ${all.t.toFixed(2)}`, '', 'Hinweise:']
-        .concat(T.map(([, s]) => '- ' + s), ['', 'Einfluss (mit | ohne | Unterschied | Bewertung):'], I.map(r => `${r.nm} (${r.grp}) | ${r.A.n}: ${sg(r.A.avg)} | ${r.B.n}: ${sg(r.B.avg)} | ${sg(r.d)} | ${r.lab[0]}`),
+        .concat(T.map(([, s]) => '- ' + s), ['', 'Einfluss (Anteil erfüllt | mit: n, Treffer, Ø R | ohne: n, Treffer, Ø R | Ø-Unterschied | Bewertung):'], I.map(r => `${r.nm} (${r.grp}) | ${r.A.n + r.B.n ? Math.round(r.A.n / (r.A.n + r.B.n) * 100) : 0} % | ${r.A.n}, ${Math.round(r.A.wr * 100)} %, ${sg(r.A.avg)} | ${r.B.n}, ${Math.round(r.B.wr * 100)} %, ${sg(r.B.avg)} | ${sg(r.d)} | ${r.lab[0]}`),
           [''], ...G.map(d => [d.name + ':'].concat(d.rows.map(x => `  ${x.k} | ${x.s.n} | ${Math.round(x.s.wr * 100)} % | Ø ${sg(x.s.avg)} | Total ${sg(x.s.sum)} | ${verdict(x.s)[0]}`))).flat()).join('\n');
       navigator.clipboard.writeText(x).then(() => { $('jrMsg').textContent = 'Kopiert. In den Chat einfügen.'; }, () => { $('jrMsg').textContent = 'Kopieren nicht erlaubt. Bitte CSV nutzen.'; }); };
   }

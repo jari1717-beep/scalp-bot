@@ -187,7 +187,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 02.12. 00:09</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 02.12. 00:57</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <button id="halt" class="halt" type="button" title="Stoppt sofort alle neuen Signale und Papier-Trades (Swing Bot und Scanner). Offene Papier-Trades laufen weiter.">Not-Aus</button>
@@ -226,7 +226,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Erdkugel: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Strategie seit 01.12.2026 (abends): Breakout + Retest nach Master-Spezifikation 3.0 (Swing Bot und Altcoin-Scanner identisch) · Zustandsmaschine: Zone → Breakout-Kandidat → Breakout bestätigt → Retest → Bestätigung → Einstieg · Zonen aus bestätigten 1H-Swing-Punkten (3/3), mind. 2 Berührungen, ATR-Cluster · Breakout nur per Kerzenschluss jenseits der Zone + 0,10 ATR, Kerze in Richtung, Schluss im oberen Bereich (CLV ≥ 0,6), Volumen ≥ 1,5× · Retest bis Zone + 0,20 ATR, Schluss klar jenseits der Zone = Fakeout, Setup max. 12 h · Bestätigung: geschlossene Kerze zurück auf der richtigen Seite der Zone, Einstieg erst beim Bruch ihres Hochs/Tiefs (Methode B) · Stop hinter Retest-Extrem bzw. Zone + 0,20 ATR · Ziele 2R / 3R / 5R, Teilverkauf 30/30/40 % · Signalqualität 0–100 (Struktur, Zone, Breakout, Volumen, Retest, Liquidität, relative Stärke, Gesamtmarkt, CRV), Signal ab 70 · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1, max. 7 Tage · 1 Trade pro Breakout · Risiko 1 % pro Trade. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Strategie seit 01.12.2026 (abends): Breakout + Retest nach Master-Spezifikation 3.0 (Swing Bot und Altcoin-Scanner identisch) · Zustandsmaschine: Zone → Breakout-Kandidat → Breakout bestätigt → Retest → Bestätigung → Einstieg · Zonen aus bestätigten 1H-Swing-Punkten (3/3), mind. 2 Berührungen, ATR-Cluster · Breakout nur per Kerzenschluss jenseits der Zone + 0,10 ATR, Kerze in Richtung, Schluss im oberen Bereich (CLV ≥ 0,6), Volumen ≥ 1,5× · Retest bis Zone + 0,20 ATR, Schluss klar jenseits der Zone = Fakeout, Setup max. 12 h · Bestätigung: geschlossene Kerze zurück auf der richtigen Seite der Zone, Einstieg erst beim Bruch ihres Hochs/Tiefs (Methode B) · Stop hinter Retest-Extrem bzw. Zone + 0,20 ATR · seit 02.12.: Breakouts mit Volumen ≥ 3× oder mehr als 1,5 ATR über der Zone werden ausgelassen (Variante B6, Erschöpfungs-Ausbrüche) · Ziele 2R / 3R / 5R, Teilverkauf 30/30/40 % · Signalqualität 0–100 (Struktur, Zone, Breakout, Volumen, Retest, Liquidität, relative Stärke, Gesamtmarkt, CRV), Signal ab 70 · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1, max. 7 Tage · 1 Trade pro Breakout · Risiko 1 % pro Trade. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <div class="btp" id="btp" hidden></div>
@@ -822,7 +822,7 @@ function pfSetup(A, dir, V, mkt) {
    Stop: hinter Retest-Extrem bzw. Zone + 0,20 ATR (mind. 0,5, max. 4 ATR). Ziele 2R / 3R / 5R, Teilverkauf 30/30/40. Score 0–100 nach Kap. 17, Signal ab 70. */
 const BR = { k: 3, buf: 0.10, tol: 0.20, zTol: 0.25, zMin: 0.15, minTouch: 2, rvol: 1.5, clv: 0.6, ext: 1.5, maxAgeH: 12, logH: 24, slBuf: 0.2, minStop: 0.5, maxStop: 4, chase: 0.5,
   tp: [2, 3, 5], w: [0.3, 0.3, 0.4], threshold: 70, decayH: 120 };
-const BRV = { full: { vol: true, score: true } };   // Live; Testvarianten im Backtest (vol:false, mA, trend, score:false)
+const BRV = { full: { vol: true, score: true, noExtreme: true } };   // Live seit 02.12.2026: B6 – ohne Extrem-Breakouts (RVOL ≥ 3× oder > 1,5 ATR)   // Live; Testvarianten im Backtest (vol:false, mA, trend, score:false)
 function brZones(c, dir, at, upto, pv) {                // Widerstandszonen (Long) bzw. Unterstützungszonen (Short) aus Swing-Punkten, die vor Kerze «upto» bestätigt waren
   const Z = [];
   for (const p of (dir > 0 ? pv.hi : pv.lo)) {
@@ -1251,13 +1251,13 @@ onmessage = e => {
    Läuft in einem eigenen Worker. Nutzt dieselben Funktionen wie live (analyse, score, fibParts, fibDecide, stopDist, result).
    Historisch nicht verfügbar: Orderbuch, Liquidationen, Funding → 0. CVD aus Taker-Kaufvolumen der 1H-Kerzen. Portfolio-Heat wird im Backtest nicht simuliert (pro Symbol). */
 const BT_VARIANTS = [   // Breakout + Retest (live) und Testvarianten; Pullback-Fibonacci und alte Engine als Vergleich
-  { key: 'br', name: 'Neu · Breakout + Retest (live)', br: { vol: true, score: true } },
-  { key: 'br1', name: 'Test B1 · ohne Volumen-Pflicht beim Breakout', br: { vol: false, score: true } },
-  { key: 'br2', name: 'Test B2 · Einstieg Methode A (nach Bestätigungskerze)', br: { vol: true, score: true, mA: true } },
-  { key: 'br3', name: 'Test B3 · mit Trendfilter-Pflicht (4H-Trend und Struktur)', br: { vol: true, score: true, trend: true } },
-  { key: 'br4', name: 'Test B4 · ohne Score-Schwelle (nur Pflichtregeln)', br: { vol: true, score: false } },
-  { key: 'br5', name: 'Test B5 · nur flache Retests (≤ 0,25 ATR)', br: { vol: true, score: true, maxDepth: 0.25 } },
-  { key: 'br6', name: 'Test B6 · ohne Extrem-Breakouts (RVOL ≥ 3× oder > 1,5 ATR)', br: { vol: true, score: true, noExtreme: true } },
+  { key: 'br', name: 'Neu · Breakout + Retest B6 (live seit 02.12.)', br: { vol: true, score: true, noExtreme: true } },
+  { key: 'br0', name: 'Vergleich · Breakout + Retest ohne B6-Filter (live 01.12.)', br: { vol: true, score: true } },
+  { key: 'br1', name: 'Test B1 · ohne Volumen-Pflicht beim Breakout', br: { vol: false, score: true, noExtreme: true } },
+  { key: 'br2', name: 'Test B2 · Einstieg Methode A (nach Bestätigungskerze)', br: { vol: true, score: true, mA: true, noExtreme: true } },
+  { key: 'br3', name: 'Test B3 · mit Trendfilter-Pflicht (4H-Trend und Struktur)', br: { vol: true, score: true, trend: true, noExtreme: true } },
+  { key: 'br4', name: 'Test B4 · ohne Score-Schwelle (nur Pflichtregeln)', br: { vol: true, score: false, noExtreme: true } },
+  { key: 'br5', name: 'Test B5 · zusätzlich nur flache Retests (≤ 0,25 ATR)', br: { vol: true, score: true, maxDepth: 0.25, noExtreme: true } },
   { key: 'pf', name: 'Vergleich · Pullback-Fibonacci (live bis 01.12.)', pf: { trend: true, struct: true, fib: true, score: true } },
   { key: 'pf7', name: 'Vergleich · Pullback-Fibonacci 7a (CRV bis TP2)', pf: { trend: true, struct: true, fib: true, score: true, rrTP2: true } },
   { key: 'core', name: 'Vergleich · alte Standard-Engine (bis 30.11.)', core: true }
@@ -1759,16 +1759,21 @@ function breakout(h4, K, dir, A4) {                          // echter Ausbruch 
 }
 
 /* ---------- 5. Setup (Breakout + Retest der Engine) + Hindernis-Prüfung + Stufe ---------- */
-function setupFor(sym, h1, h4, d, P, fund, T, dir, mkt) {   // Breakout + Retest – identisch zum Swing Bot; mkt = BTC in Richtung (true/false) oder { mkt, liq, rs }
+const BRV_OLD = { vol: true, score: true };   // Breakout + Retest ohne B6-Filter (live 01.12.–02.12.) – Vergleich im Scanner-Backtest
+function setupFor(sym, h1, h4, d, P, fund, T, dir, mkt, Valt) {   // Breakout + Retest – identisch zum Swing Bot; mkt = BTC in Richtung (true/false) oder { mkt, liq, rs }; Valt = Vergleichsregel (nur Backtest, gleiche Analyse)
   const lastClosed = Math.floor(T / TFS.e) * TFS.e - TFS.e, c1 = closed(h1, TFS.e, T);
   if (!c1.length || c1[c1.length - 1].t !== lastClosed) return { note: 'Daten nicht aktuell', stale: true };
   if (d.length < 60 || h4.length < 140 || c1.length < 100) return { note: 'zu wenig Kerzen' };
   const A = analyse({ sym, c: { e: c1, m: h4, t: d }, price: P, tr: [], liq: [], imb: 0, fund }, T); if (!A) return { note: 'zu wenig Kerzen' };
-  const r = brSetup(A, dir, BRV.full, mkt && typeof mkt === 'object' ? mkt : { mkt }); r.entryP = P;
-  if (!r.setup) return { note: r.note || 'wartet auf Setup', hsc: r.sc, state: r.state, f: r.f, x: r.x, pf: r };
-  const pl = r.plan, dd = pl.d, tp = pl.tp, first = r.x.obst != null ? r.x.obst : null;   // Hindernis = nächste Gegenzone vor TP1 (aus der Strategie)
-  return { setup: r.setup, hsc: r.sc, state: r.state, key: r.key, pf: r, d: dd, entry: P, sl: pl.sl, tp, w: pl.w, hwhy: r.why.slice(0, 5), f: r.f, x: r.x, obstacle: first,
-    obsCrit: first != null && dir * (first - P) < dd };
+  const ctx = mkt && typeof mkt === 'object' ? mkt : { mkt };
+  const pack = r => { r.entryP = P;
+    if (!r.setup) return { note: r.note || 'wartet auf Setup', hsc: r.sc, state: r.state, f: r.f, x: r.x, pf: r };
+    const pl = r.plan, dd = pl.d, tp = pl.tp, first = r.x.obst != null ? r.x.obst : null;   // Hindernis = nächste Gegenzone vor TP1 (aus der Strategie)
+    return { setup: r.setup, hsc: r.sc, state: r.state, key: r.key, pf: r, d: dd, entry: P, sl: pl.sl, tp, w: pl.w, hwhy: r.why.slice(0, 5), f: r.f, x: r.x, obstacle: first,
+      obsCrit: first != null && dir * (first - P) < dd }; };
+  const out = pack(brSetup(A, dir, BRV.full, ctx));
+  if (Valt) out.alt = pack(brSetup(A, dir, Valt, ctx));
+  return out;
 }
 function grade(R, su, btcAlarm, btcStale) {
   const warn = R.warn.slice();
@@ -2021,14 +2026,14 @@ async function abRun(m) {
   const adv = (c, T) => { while (c.p4 + 1 < c.h4.length && c.h4[c.p4 + 1].t + TFS.m <= T) c.p4++; while (c.pD + 1 < c.d.length && c.d[c.pD + 1].t + TFS.t <= T) c.pD++;
     return c.h4[c.p4] && c.h4[c.p4].t + TFS.m <= T && c.d[c.pD] && c.d[c.pD].t + TFS.t <= T; };
   const fundAt = (c, T) => { let r = 0; for (const f of c.fr) { if (f.t > T) break; r = f.r; } return r; };
-  const trades = [], shadow = [], open = [], openS = [], last = {}, steps = Math.round(span / H);
+  const trades = [], shadow = [], open = [], openS = [], shadow0 = [], openS0 = [], last = {}, steps = Math.round(span / H);
   let L4 = null; const stS = {};   // letzter Setup-Zustand je Coin: weit weg von jeder Zone → nächste Prüfung erst an der 4H-Grenze (Laufzeit)   // Vorauswahl (Module) alle 4 h; Breakout + Retest ist eine 1H-Strategie → Setup-Prüfung jede Stunde (wie der Live-Scanner alle 30 s)
   for (let h = 0; h <= steps; h++) {
     if (btAbort) throw new Error('abgebrochen');
     const T = startT + h * H;
-    for (const list of [open, openS]) for (let x = list.length - 1; x >= 0; x--) {     // Kerze, die um T geschlossen hat
-      const t = list[x], c = C[t.sym], j = c.map.get(T - H); if (j === undefined || c.h1[j].t < t.t) continue;
-      if (abBar(t, c.h1[j], j)) { list.splice(x, 1); (t.shadow ? shadow : trades).push(t); last[t.sym] = t.ct; }
+    for (const list of [open, openS, openS0]) for (let x = list.length - 1; x >= 0; x--) {     // Kerze, die um T geschlossen hat
+      const t = list[x], c = C[t.sym], ix = c ? c.map.get(T - H) : undefined, kb = ix === undefined ? null : c.h1[ix]; if (!kb || kb.t < t.t) continue;
+      if (abBar(t, kb, ix)) { list.splice(x, 1); if (t.shadow0) { shadow0.push(t); continue; } (t.shadow ? shadow : trades).push(t); last[t.sym] = t.ct; }
     }
     if (h === steps) continue;
     if (T % TFS.m === 0) { L4 = null;
@@ -2045,12 +2050,17 @@ async function abRun(m) {
     const { sc, btc, ctx, av } = L4;
     for (const { c, V: V0, R } of sc) {
       if (R.score < 55) continue;
-      const j = c.map.get(T - H); if (j === undefined) continue;
+      const ix = c.map.get(T - H), kLast = ix === undefined ? null : c.h1[ix]; if (!kLast) continue;   // Coin ohne Kerze zu diesem Zeitpunkt (Lücke, noch nicht gelistet) → überspringen
       const ls = stS[c.s + R.dir]; if (T % TFS.m !== 0 && ls && (ls.state === 'SCANNING' || ls.state === 'ZONE_DETECTED' && ls.x && ls.x.dist > 1.5)) continue;
-      const h1 = c.h1.slice(Math.max(0, j - 299), j + 1), V = Object.assign({}, V0, { P: c.h1[j].c, fund: fundAt(c, T) });   // Kurs = Schluss der letzten 1H-Kerze
+      const h1 = c.h1.slice(Math.max(0, ix - 299), ix + 1), V = Object.assign({}, V0, { P: kLast.c, fund: fundAt(c, T) });   // Kurs = Schluss der letzten 1H-Kerze
       const V2 = Object.assign({}, V, { h1 }), R2 = modules(V2, R.dir, ctx, av);
-      const su = setupFor(c.s, h1, c.h4.slice(Math.max(0, c.p4 - 299), c.p4 + 1), c.d.slice(Math.max(0, c.pD - 299), c.pD + 1), V.P, V.fund, T, R.dir, { mkt: R.dir > 0 ? btc.regime === 'Bull' : btc.regime === 'Bär', liq: null, rs: R.m && R.m.A ? R.m.A.rs : null });
+      const su = setupFor(c.s, h1, c.h4.slice(Math.max(0, c.p4 - 299), c.p4 + 1), c.d.slice(Math.max(0, c.pD - 299), c.pD + 1), V.P, V.fund, T, R.dir, { mkt: R.dir > 0 ? btc.regime === 'Bull' : btc.regime === 'Bär', liq: null, rs: R.m && R.m.A ? R.m.A.rs : null }, BRV_OLD);
       stS[c.s + R.dir] = su;
+      const s0 = su.alt;   // Vergleich: Regel ohne B6-Filter (live bis 02.12.) – nur Schatten-Trades, ohne Risiko-Limits
+      if (s0 && s0.setup && !openS0.some(t => t.sym === c.s) && !(s0.key && shadow0.concat(openS0).some(t => t.sym === c.s && t.imp === s0.key))) {
+        const t = mkTrade({ sym: c.s, sec: c.sec, tick: 0, dir: R2.dir, score: R2.score, grade: grade(R2, s0, btc.alarm).g, su: s0, p: V.P, spread: 0.0006, beta: 1, regime: btc.regime, mods: {}, warnTxt: [], why: [], bt: true }, T);
+        if (t) { Object.assign(t, { st: 'warte', shadow0: true, fr: c.fr, seg: seg(T), q: qtr(T), mfe: 0, mae: 0, fundR: 0 }); openS0.push(t); }
+      }
       if (!su.setup) continue;
       const G = grade(R2, su, btc.alarm), ret = rets(c.I.h4.c, c.p4, 60);
       const cand = { sym: c.s, sec: c.sec, tick: 0, dir: R2.dir, score: R2.score, grade: G.g, su, p: V.P, spread: 0.0006, beta: beta(ret, btc.ret), regime: btc.regime,
@@ -2065,7 +2075,7 @@ async function abRun(m) {
     }
     if (h % 24 === 0) { post('altbt', { phase: 'run', p: h / steps }); await sleep(0); }
   }
-  for (const list of [open, openS]) for (const t of list) if (t.st === 'aktiv') { const c = C[t.sym], k = c.h1[c.h1.length - 1]; alClose(t, k.c, k.t + H, 'Ende Testzeitraum'); (t.shadow ? shadow : trades).push(t); }
+  for (const list of [open, openS, openS0]) for (const t of list) if (t.st === 'aktiv') { const c = C[t.sym], k = c.h1[c.h1.length - 1]; alClose(t, k.c, k.t + H, 'Ende Testzeitraum'); (t.shadow0 ? shadow0 : t.shadow ? shadow : trades).push(t); }
   const S = L => btStatsX(L), by = (L, f) => { const g = {}; for (const t of L) { const k = f(t); (g[k] = g[k] || []).push(t); } const o = {}; for (const k in g) o[k] = S(g[k]); return o; };
   const bucket = t => t.score >= 90 ? '90–100' : t.score >= 80 ? '80–89' : t.score >= 70 ? '70–79' : '< 70';
   const modVal = {}; for (const [k, n, m0] of MODS) { if (k === 'C') continue; const mx = k === 'G' ? 4 : m0;   // Backtest: Derivate nur Funding (max. 4)
@@ -2074,7 +2084,8 @@ async function abRun(m) {
   return { v: SCV, days, startT, endT, coins: coins.map(c => c.s), cfg: SCC,
     all: S(trades), seg: by(trades, t => t.seg), q: by(trades, t => t.q), dir: by(trades, t => t.dir > 0 ? 'Long' : 'Short'), regime: by(trades, t => t.regime), grade: by(trades, t => t.grade), score: by(trades, bucket),
     coin: by(trades, t => t.sym.replace(/USDT$/, '')),
-    sh: { all: S(shadow), grade: by(shadow, t => t.grade), score: by(shadow, bucket), dir: by(shadow, t => t.dir > 0 ? 'Long' : 'Short'), regime: by(shadow, t => t.regime) },
+    sh0: { all: S(shadow0), seg: by(shadow0, t => t.seg) },
+    sh: { seg: by(shadow, t => t.seg), all: S(shadow), grade: by(shadow, t => t.grade), score: by(shadow, bucket), dir: by(shadow, t => t.dir > 0 ? 'Long' : 'Short'), regime: by(shadow, t => t.regime) },
     modVal, robust: btRobust(trades), curve: curve.filter((x, i) => i % Math.max(1, Math.ceil(curve.length / 300)) === 0 || i === curve.length - 1),
     shl: shadow.slice(-400).map(t => ({ sym: t.sym, dir: t.dir, grade: t.grade, score: t.score, t: t.t, r: t.r, res: t.res, warn: t.warn })),
     jr: trades.concat(shadow).filter(t => t.st === 'zu' || t.st === 'verpasst').slice(-1500).map(t => ({ sym: t.sym, sec: t.sec, dir: t.dir, t: t.t, ct: t.ct, setup: t.setup, score: t.score, grade: t.grade,
@@ -2726,7 +2737,7 @@ const brain = (() => {
 (() => {
   const btn = $('btOpen'), pane = $('btp');
   let wk = null, res = store.get('swing-bt', null), running = false, sel = 'br';
-  const COL = { br: '#22c55e', br1: '#7cc7ff', br2: '#f5c84c', br3: '#ff9f43', br4: '#b98cff', br5: '#2dd4bf', br6: '#f87171', pf7: '#f472b6', pf8: '#facc15', pf9: '#38bdf8', pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
+  const COL = { br: '#22c55e', br1: '#7cc7ff', br2: '#f5c84c', br3: '#ff9f43', br4: '#b98cff', br5: '#2dd4bf', br0: '#f87171', pf7: '#f472b6', pf8: '#facc15', pf9: '#38bdf8', pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
   const pct = x => Math.round(x * 100) + ' %', sg = x => (x > 0 ? '+' : '') + x.toFixed(2);
   const pf = x => x >= 99 ? '∞' : x.toFixed(2);
   pane.innerHTML = `<div class="btin">
@@ -2807,7 +2818,7 @@ const brain = (() => {
       <div class="btv ${ccls}"><b>Alte Standard-Engine (Vergleich):</b> ${ctxt}</div>
       <h3>Alle Varianten · netto nach Gebühren und Slippage, in R</h3>
       <div class="scroll"><table class="st">${HEAD.replace('<th>Gruppe</th>', '<th>Variante</th>').replace('<th>t-Wert</th>', '<th>t-Wert</th><th>Test: Erwartung</th><th>Test: PF</th>')}${res.variants.map(x => row(`<button class="lnk${x.key === sel ? ' on' : ''}" data-k="${x.key}">${esc(x.name)}</button>`, x.all).replace('</tr>', `<td class="${x.seg.Test && x.seg.Test.exp > 0 ? 'pos' : x.seg.Test && x.seg.Test.exp < 0 ? 'neg' : ''}">${x.seg.Test && x.seg.Test.n ? sg(x.seg.Test.exp) + ' R (' + x.seg.Test.n + ')' : '–'}</td><td>${x.seg.Test && x.seg.Test.n ? pf(x.seg.Test.pf) : '–'}</td></tr>`)).join('')}</table></div>
-      <p class="note">So liest du die Tabelle: «Neu · Breakout + Retest» läuft live. Test B1–B6 ändern je genau eine Regel (Volumen-Pflicht, Einstiegsmethode, Trendfilter, Score-Schwelle, max. Retest-Tiefe 0,25 ATR, keine Extrem-Breakouts). B5 und B6 stammen aus dem Lernmodul desselben Zeitraums – zählen darf deshalb nur der Testabschnitt – eine Variante gilt nur als besser, wenn sie auch im Testabschnitt besser ist. Pullback-Fibonacci und die alte Engine stehen zum Vergleich darunter. Alte Erklärung der Fibonacci-Tests: Die Tests kommen aus dem Strategie-Dokument. Test 1 prüft, ob Fibonacci überhaupt etwas bringt (gleicher Pullback ohne Fib-Zonen und Fib-Ziele). Test 2 zeigt Fibonacci ohne Trendfilter, Test 3 mit EMA 50/200; Test 4–6 fügen je einen Baustein zu Test 3 hinzu – nur wenn eine Variante besser ist als Test 3, bringt ihr Baustein etwas. «Neu · vollständig» ist Test 7 und läuft live. Die Varianten 7a–7c ändern je genau eine Regel der Live-Strategie (Hypothesen aus dem Backtest vom 01.12.) – eine Variante gilt nur als besser, wenn sie auch im Testabschnitt besser ist. Test 8 (Long/Short) und Test 10 (Marktphase) stehen unten in den Details. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
+      <p class="note">So liest du die Tabelle: «Neu · Breakout + Retest» läuft live. Live ist seit 02.12. Variante B6 (Breakouts mit Volumen ≥ 3× oder mehr als 1,5 ATR über der Zone werden ausgelassen); «ohne B6-Filter» ist die Regel vom 01.12. zum Vergleich. Test B1–B5 ändern gegenüber live je genau eine Regel (Volumen-Pflicht, Einstiegsmethode, Trendfilter, Score-Schwelle, max. Retest-Tiefe 0,25 ATR). B6 und B5 stammen aus dem Lernmodul desselben Zeitraums – unabhängig prüfbar nur auf anderen Coins (Scanner-Backtest) und mit neuen Daten – eine Variante gilt nur als besser, wenn sie auch im Testabschnitt besser ist. Pullback-Fibonacci und die alte Engine stehen zum Vergleich darunter. Alte Erklärung der Fibonacci-Tests: Die Tests kommen aus dem Strategie-Dokument. Test 1 prüft, ob Fibonacci überhaupt etwas bringt (gleicher Pullback ohne Fib-Zonen und Fib-Ziele). Test 2 zeigt Fibonacci ohne Trendfilter, Test 3 mit EMA 50/200; Test 4–6 fügen je einen Baustein zu Test 3 hinzu – nur wenn eine Variante besser ist als Test 3, bringt ihr Baustein etwas. «Neu · vollständig» ist Test 7 und läuft live. Die Varianten 7a–7c ändern je genau eine Regel der Live-Strategie (Hypothesen aus dem Backtest vom 01.12.) – eine Variante gilt nur als besser, wenn sie auch im Testabschnitt besser ist. Test 8 (Long/Short) und Test 10 (Marktphase) stehen unten in den Details. Der t-Wert zeigt, ob ein Ergebnis eher Zufall ist: Werte zwischen −2 und +2 sind statistisch nicht von Null zu unterscheiden.</p>
       ${brlTable()}${pbTable()}
       <h3>Kapitalkurve (kumuliert, R)</h3>${curve()}
       <h3>Details: ${esc(v.name)} <span class="note">(Variante in der Tabelle oben anklicken)</span></h3>
@@ -3006,6 +3017,7 @@ renderActive(Date.now()); renderLog();
         ${tab('Training / Validierung / Test (60/20/20)', R.seg, ['Training', 'Validierung', 'Test'])}${tab('Walk-Forward: je Quartal (feste Regeln)', R.q, Object.keys(R.q).sort())}
         ${tab('Nach Stufe', R.grade, ['A+', 'A'])}${tab('Nach Score', R.score, ['70–79', '80–89', '90–100'])}${tab('Long / Short', R.dir, ['Long', 'Short'])}${tab('Nach BTC-Regime', R.regime, ['Bull', 'Seitwärts', 'Bär'])}
         <h4>Alle Setups ohne Risiko-Limits (Schatten) – bringen Stufen und Warnungen etwas?</h4><div class="scroll"><table class="st">${btHead}${['A+', 'A', 'B'].filter(k => R.sh.grade[k]).map(k => srowB('Stufe ' + k, R.sh.grade[k])).join('')}${['70–79', '80–89', '90–100', '< 70'].filter(k => R.sh.score[k]).map(k => srowB('Score ' + k, R.sh.score[k])).join('')}</table></div>
+        ${R.sh0 && R.sh && R.sh.seg ? `<h4>B6-Filter auf Altcoins (unabhängiger Test, Schatten-Trades ohne Risiko-Limits)</h4><div class="scroll"><table class="st">${btHead}${srowB('B6 (live) · ganzer Zeitraum', R.sh.all)}${R.sh.seg.Test ? srowB('B6 (live) · Testabschnitt', R.sh.seg.Test) : ''}${srowB('ohne B6-Filter · ganzer Zeitraum', R.sh0.all)}${R.sh0.seg.Test ? srowB('ohne B6-Filter · Testabschnitt', R.sh0.seg.Test) : ''}</table></div><p class="note">Die B6-Regel wurde aus BTC, ETH, Gold und Silber abgeleitet. Diese Altcoins hat sie nie gesehen – ist B6 hier besser als ohne Filter, ist das ein echter Hinweis.</p>` : ''}
         <h4>Bringt jedes Modul etwas? (Schatten-Trades, Modul stark vs. schwach)</h4><div class="scroll"><table class="st"><tr><th>Modul</th><th>stark: Trades</th><th>Erwartung</th><th>schwach: Trades</th><th>Erwartung</th><th>Urteil</th></tr>${mv}</table></div>
         <p class="note">Ein Modul ohne messbaren Mehrwert über längere Zeit sollte entfernt werden – das entscheiden wir gemeinsam, nicht automatisch (sonst Überanpassung an diese Daten).</p>
         <div class="btact"><button class="snd" id="abCopy">Ergebnis kopieren</button><span class="note" id="abCopied"></span></div>`;
@@ -3018,7 +3030,7 @@ renderActive(Date.now()); renderLog();
     if ($('abCopy')) $('abCopy').onclick = () => { const R = BT.res, L = (k, x) => `${k} | ${x.n} | ${Math.round(x.wr * 100)}% | ${sign(x.exp)} | ${pfx(x.pf)} | TP1 ${Math.round(x.tp1 * 100)}% | t ${x.t.toFixed(2)}`;
       const lines = [`Scanner-Backtest ${R.v} · ${R.days} Tage · ${R.coins.length} Coins`, 'Gruppe | Trades | Treffer | Erwartung R | PF | TP1 | t', L('Alle', R.all)]
         .concat(Object.entries(R.seg).map(([k, x]) => L(k, x)), Object.entries(R.grade).map(([k, x]) => L('Stufe ' + k, x)), Object.entries(R.score).map(([k, x]) => L('Score ' + k, x)), Object.entries(R.dir).map(([k, x]) => L(k, x)), Object.entries(R.regime).map(([k, x]) => L('BTC ' + k, x)),
-          Object.entries(R.sh.grade).map(([k, x]) => L('Schatten ' + k, x)), Object.entries(R.modVal).map(([k, x]) => `Modul ${k} stark ${x.hi.n}: ${sign(x.hi.exp)} R | schwach ${x.lo.n}: ${sign(x.lo.exp)} R`));
+          Object.entries(R.sh.grade).map(([k, x]) => L('Schatten ' + k, x)), R.sh0 ? [L('Schatten B6 (live)', R.sh.all), L('Schatten ohne B6-Filter', R.sh0.all)].concat(R.sh.seg && R.sh.seg.Test ? [L('Schatten B6 Test', R.sh.seg.Test)] : [], R.sh0.seg && R.sh0.seg.Test ? [L('Schatten ohne B6 Test', R.sh0.seg.Test)] : []) : [], Object.entries(R.modVal).map(([k, x]) => `Modul ${k} stark ${x.hi.n}: ${sign(x.hi.exp)} R | schwach ${x.lo.n}: ${sign(x.lo.exp)} R`));
       navigator.clipboard.writeText(lines.join('\n')).then(() => { $('abCopied').textContent = 'Kopiert – in den Chat einfügen.'; }, () => { $('abCopied').textContent = 'Kopieren nicht erlaubt – Screenshot schicken.'; }); };
   }
   const btHead = '<tr><th>Gruppe</th><th>Trades</th><th>Treffer</th><th>Erwartung</th><th>PF</th><th>TP1</th><th>TP2</th><th>Total</th><th>Max. DD</th><th>t-Wert</th></tr>';

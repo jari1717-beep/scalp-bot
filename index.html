@@ -182,7 +182,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 01:20</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 01.12. 01:27</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <label class="bal">Kontostand <input id="bal" type="number" min="0" step="10" inputmode="decimal" value="1000"> USDT</label>
@@ -2726,7 +2726,9 @@ renderActive(Date.now()); renderLog();
     const list = L.slice().sort((a, b) => (b.ct || b.t) - (a.ct || a.t)).slice(0, 150);
     box.innerHTML = `<div class="afl" id="jrSrc">${btn('live', 'Papier-Trades live', src)}${btn('btsw', 'Backtest Swing', src)}${btn('btal', 'Backtest Scanner', src)}</div>
       ${src === 'live' ? `<div class="afl" id="jrBot">${btn('Alle', 'Alle', bot)}${btn('Swing', 'Swing Bot', bot)}${btn('Scanner', 'Scanner', bot)}</div>` : ''}
-      <p class="note">${esc(D.info)}. Ergebnis in R nach Gebühren und Slippage. «Belastbar» heisst: mindestens 30 Trades und t-Wert ≥ 2, also wahrscheinlich kein Zufall.</p>
+      <p class="note">${esc(D.info.replace(/\.$/, ''))}. Ergebnis in R nach Gebühren und Slippage. «Belastbar» heisst: mindestens 30 Trades und t-Wert ≥ 2, also wahrscheinlich kein Zufall.</p>
+      ${!L.length && src !== 'live' ? `<div class="afl jx"><button class="go" id="jrRun">${src === 'btsw' ? 'Swing-Backtest 730 Tage jetzt starten' : 'Scanner-Backtest 730 Tage · Top 50 jetzt starten'}</button><span class="mut" id="jrRunMsg"></span></div>
+        <p class="note">Dauert je nach Verbindung 2–10 Minuten. Die Seite dabei offen und im Vordergrund lassen. Backtests werden pro Gerät gespeichert: Ein Backtest vom PC erscheint nicht auf dem Handy und umgekehrt.</p>` : ''}
       ${!L.length ? '<p class="nolog">Noch keine abgeschlossenen Trades für diese Auswahl.</p>' : `
       <h3 class="jh">Wo feilen? Automatische Hinweise</h3><ul class="jt">${T.map(([c, x]) => `<li class="${c}">${esc(x)}</li>`).join('')}</ul>
       <p class="note">Hinweise sind Muster in vergangenen Trades, keine Garantie. Regeln erst ändern, wenn eine Gruppe belastbar ist. Sonst wird der Bot an Zufall angepasst.</p>
@@ -2742,6 +2744,13 @@ renderActive(Date.now()); renderLog();
     box.querySelectorAll('#jrSrc button').forEach(b => b.onclick = () => { src = b.dataset.v; render(true); });
     box.querySelectorAll('#jrBot button').forEach(b => b.onclick = () => { bot = b.dataset.v; render(true); });
     if ($('jrCsv')) $('jrCsv').onclick = () => csv(L);
+    if ($('jrRun')) $('jrRun').onclick = () => {   // Backtest direkt aus dem Journal starten (730 Tage)
+      if (src === 'btsw') { $('btOpen').click(); $('btDays').value = '730'; if ($('btGo').textContent.includes('starten')) $('btGo').click(); return; }
+      const g = $('abGo'), d = $('abDays'), c = $('abCoins');
+      if (!g || !d || !c) { $('jrRunMsg').textContent = 'Scanner ist noch nicht bereit. In ein paar Sekunden nochmals tippen.'; return; }
+      d.value = '730'; c.value = '50'; g.click();
+      const box2 = $('altBt'), det = box2 && box2.closest('details'); if (det) det.open = true; if (box2) box2.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      $('jrRunMsg').textContent = 'Läuft. Fortschritt im Scanner unter «Scanner-Backtest». Das Journal füllt sich danach automatisch.'; };
     if ($('jrCopy')) $('jrCopy').onclick = () => { const x = [`Trade-Analyse · ${D.info}`, `Alle: ${all.n} Trades, Treffer ${Math.round(all.wr * 100)} %, Ø ${sg(all.avg)} R, Total ${sg(all.sum)} R, PF ${pfx(all.pf)}, t ${all.t.toFixed(2)}`, '', 'Hinweise:']
         .concat(T.map(([, s]) => '- ' + s), ['', 'Einfluss (Anteil erfüllt | mit: n, Treffer, Ø R | ohne: n, Treffer, Ø R | Ø-Unterschied | Bewertung):'], I.map(r => `${r.nm} (${r.grp}) | ${r.A.n + r.B.n ? Math.round(r.A.n / (r.A.n + r.B.n) * 100) : 0} % | ${r.A.n}, ${Math.round(r.A.wr * 100)} %, ${sg(r.A.avg)} | ${r.B.n}, ${Math.round(r.B.wr * 100)} %, ${sg(r.B.avg)} | ${sg(r.d)} | ${r.lab[0]}`),
           [''], ...G.map(d => [d.name + ':'].concat(d.rows.map(x => `  ${x.k} | ${x.s.n} | ${Math.round(x.s.wr * 100)} % | Ø ${sg(x.s.avg)} | Total ${sg(x.s.sum)} | ${verdict(x.s)[0]}`))).flat()).join('\n');

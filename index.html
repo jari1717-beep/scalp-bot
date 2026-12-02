@@ -1154,13 +1154,14 @@ function fire(sym, dir, r, A, opt = {}) {
   const tps = r.plan ? r.plan.tp : [1, 2, 3].map(k => P + dir * k * d), w = r.plan ? r.plan.w : null;
   const eR = rd(P), slR = +((dir > 0 ? Math.floor((eR - d) / tk + 1e-9) : Math.ceil((eR + d) / tk - 1e-9)) * tk).toFixed(dec), dR = dir * (eR - slR);   // Stop auf Tick gerundet, aber nie näher am Entry
   const t = { id: sym + '-' + strat + '-' + Math.round(T) + '-' + (++seq), sym, strat, dir, setup: r.setup, score: r.sc, why: r.why.slice(0, 6), t: T,
-    entry: eR, d: dR > 0 ? dR : d, sl: slR, sl0: slR, tp: tps.map(rd), w,
+    entry: eR, d: dR > 0 ? dR : d, sl: slR, sl0: slR, tp: tps.map(v => strat === 'br' ? +((dir > 0 ? Math.floor(v / tk + 1e-9) : Math.ceil(v / tk - 1e-9)) * tk).toFixed(dec) : rd(v)), w,   // Breakout-Retest: Ziele Richtung Entry runden (SL/TP-Engine Kap. 18.1)
     hit: [0, 0, 0], st: 'warte', fillAt: T + CFG.fillDelay, fill: null, be: false, px: P, r: 0, rg: 0, cost: 0, res: '',
     f: r.f || null, x: r.x || null, imp: r.key || null, regime: (() => { try { const g = btRegime(A); return typeof g === 'string' ? g : null; } catch (e) { return null; } })(), mfe: 0, mae: 0,   // Journal darf nie ein Signal verhindern
     cfg: { fee: CFG.fee, slip: CFG.slip, fillDelay: CFG.fillDelay } };
   // Plausibilitätsprüfung: Stop und Ziele auf der richtigen Seite, CRV 1/2/3, nur endliche Werte – sonst kein Signal
   const okT = [t.entry, t.sl, ...t.tp, d].every(fin) && d > 0 && t.dir * (t.entry - t.sl) > 0 && t.tp.every((p, i) => t.dir * (p - t.entry) > 0 && (i === 0 || t.dir * (p - t.tp[i - 1]) > 0));
-  if (!okT) { diag.rejected = (diag.rejected || 0) + 1; return; }
+  const cR = 2 * (CFG.fee + CFG.slip) * t.entry, okR = strat !== 'br' || (t.dir * (t.tp[0] - t.entry) - cR) / (t.d + cR) >= 2;   // nach dem Runden: Netto-CRV bis TP1 erneut prüfen
+  if (!okT || !okR) { diag.rejected = (diag.rejected || 0) + 1; return; }
   trades.push(t); if (strat === 'fib') X.armF = { 1: 0, '-1': 0 }; else X.arm = { 1: 0, '-1': 0 };
   post('signal', { tr: t });
 }

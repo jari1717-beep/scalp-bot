@@ -1883,7 +1883,7 @@ function mkTrade(c, T) {
 
 /* ---------- 8. Live-Scan (stündlich, gestaffelt: alle Coins grob → Vorauswahl im Detail) ---------- */
 function alPost(phase) {
-  post('alt', { phase, v: SCV, prog: AL.prog, at: AL.at, evalAt: AL.evalAt || 0, watch: AL.watch ? AL.watch.size : 0, nAll: alSet().length, next: AL.next, n: AL.n, ex: AL.ex, err: AL.err, res: AL.res, trades: AL.trades, sectors: AL.sectors,
+  post('alt', { phase, v: SCV, prog: AL.prog, at: AL.at, evalAt: AL.evalAt || 0, watchAt: AL.watchAt || 0, watch: AL.watch ? AL.watch.size : 0, nAll: alSet().length, next: AL.next, n: AL.n, ex: AL.ex, err: AL.err, res: AL.res, trades: AL.trades, sectors: AL.sectors,
     btc: AL.btc ? { regime: AL.btc.regime, warn: AL.btc.warn, alarm: AL.btc.alarm, r24: AL.btc.r24, breadth: AL.btc.breadth, stale: !!AL.btc.stale } : null,
     log: AL.log.slice(-20), ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, cfg: SCC, fee: CFG.fee });
 }
@@ -1993,7 +1993,7 @@ function alWatch1() {
     if (su.setup && !AL.trades.some(t => t.sym === s && t.imp === su.key)) { hit = true; break; }
   }
   AL.watchAt = Date.now();
-  if (hit) { alBtcLive(); alEval(); alPost('quick'); }
+  if (hit && Date.now() - (AL.wEvalAt || 0) >= 3000) { AL.wEvalAt = Date.now(); alBtcLive(); alEval(); alPost('quick'); }   // volle Bewertung höchstens alle 3 s, falls ein Setup z. B. durch Risikolimits gesperrt bleibt
 }
 const STALE_MS = 60000;                                       // Kurs älter als 60 s = veraltet
 /* BTC-Frühwarnung mit Live-Kurs: Kursverlauf der letzten Stunde (Schwankung innerhalb der Stunde), fehlende/veraltete Daten sperren Freigaben */
@@ -2043,7 +2043,8 @@ async function alLoop() {                                     // jede Minute: Ku
   if (!AL.busy && T >= AL.next) alScan();
 }
 function alFast() { const T = Date.now(); let ch = false; for (const t of AL.trades) { const k = AL.tick[t.sym]; if (t.st === 'aktiv' && k && T - k.t < 15000) { const s0 = t.st; alStep(t, k.p, T); if (t.st !== s0) ch = true; } } if (ch) alPost('tick');
-  const act = AL.trades.filter(t => t.st === 'aktiv'); if (act.length) post('altpx', { u: act.map(t => ({ id: t.id, px: t.px, uR: t.uR, hit: t.hit, sl: t.sl, be: t.be, mfe: t.mfe, mae: t.mae, fundR: t.fundR })) }); }   // alle 5 s: Live-Kurs der offenen Trades → Live-Kontostand
+  const act = AL.trades.filter(t => t.st === 'aktiv'); post('altbeat', { watchAt: AL.watchAt || 0, watch: AL.watch ? AL.watch.size : 0, evalAt: AL.evalAt || 0, next: AL.next, nAll: alSet().length, ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, busy: !!AL.busy, prog: AL.prog });
+  if (act.length) post('altpx', { u: act.map(t => ({ id: t.id, px: t.px, uR: t.uR, hit: t.hit, sl: t.sl, be: t.be, mfe: t.mfe, mae: t.mae, fundR: t.fundR })) }); }   // alle 5 s: Live-Kurs der offenen Trades → Live-Kontostand
 
 /* ---------- 9. Scanner-Backtest: chronologisch, gleiche Module, Gebühren, Slippage, historisches Funding ----------
    Historisch NICHT verfügbar: Open Interest (Binance nur 30 Tage), Long/Short-Ratio, Liquidationen, Orderbuch → Modul C fehlt, Score wird auf die verfügbaren Module skaliert.
@@ -2180,7 +2181,7 @@ onmessage = e => {
     AL.started = true;
     if (m.cfg) SCC = Object.assign({}, SCD, m.cfg);
     AL.trades = (Array.isArray(m.trades) ? m.trades : []).filter(t => t && t.id && t.sym && t.d > 0 && t.fee != null);
-    alWs(); alScan(); setInterval(alLoop, 60000); setInterval(alFast, 5000); setInterval(alQuick, 30000); setInterval(alWatch, 5000);
+    alWs(); alScan(); setInterval(alLoop, 60000); setInterval(alFast, 5000); setInterval(alQuick, 30000); setInterval(alWatch, 1000);   // Breakout/Retest-Kandidaten jede Sekunde mit dem Live-Kurs prüfen
   } else if (m.type === 'altcfg' && m.cfg) {
     SCC = Object.assign({}, SCD, m.cfg); alLog('Einstellungen geändert – neuer Scan'); if (!AL.busy) { AL.next = 0; alScan(); } else AL.next = 0;
   } else if (m.type === 'altbt') {
@@ -3027,7 +3028,8 @@ refTick(); renderActive(Date.now()); renderLog();
     const m = e.data; if (!m) return;
     if (m.type === 'slog') { slogAdd(m.rec); return; }
     if (m.type === 'altpx') { const by = new Map((self.__ALT || []).map(t => [t.id, t])); for (const u of m.u || []) { const t = by.get(u.id); if (t) Object.assign(t, u); } refTick(); renderActive(Date.now() + offset); return; }
-    if (m.type === 'alt') { A = m; self.__ALT = m.trades; refTick(); renderActive(Date.now() + offset); store.set('alt-trades', m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 90 * 86400000).slice(-800));
+    if (m.type === 'altbeat') { self.__ALTS = Object.assign(self.__ALTS || {}, m, { rx: Date.now() }); return; }
+    if (m.type === 'alt') { A = m; self.__ALT = m.trades; self.__ALTS = Object.assign(self.__ALTS || {}, { watchAt: m.watchAt, watch: m.watch, evalAt: m.evalAt, next: m.next, nAll: m.nAll, ws: m.ws, rx: Date.now() }); refTick(); renderActive(Date.now() + offset); store.set('alt-trades', m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 90 * 86400000).slice(-800));
       if (m.at && !m.prog) store.set('alt-last', { res: m.res, btc: m.btc, sectors: m.sectors, at: m.at, evalAt: m.evalAt, n: m.n }); render(); }
     else if (m.type === 'altbt') { if (m.phase === 'done' && m.res && m.res.jr) store.set('alt-bt-jr', { jr: m.res.jr, days: m.res.days, at: Date.now() });   // Journal
       BT = m.phase === 'done' ? { res: m.res } : m.phase === 'error' ? { err: m.msg } : Object.assign(BT && !BT.res ? BT : {}, { prog: m }); renderBt(); }
@@ -3299,6 +3301,13 @@ refTick(); renderActive(Date.now()); renderLog();
         <p>Ausgang <b>${esc(t.res || t.st)}</b> · ${r != null ? '<b class="' + (r > 0 ? 'pos' : 'neg') + '">' + sg(r) + ' R</b> nach Gebühren' : 'kein Ergebnis'} · ${esc(txt)}</p>
         ${les ? '<p>Lehre: ' + esc(les) + '</p>' : ''}</div></details>`;
   }
+  function slStat() {   // Live-Nachweis: wann der Scanner zuletzt geprüft hat (aktualisiert jede Sekunde, unabhängig vom Neuzeichnen der Tabelle)
+    const el = $('slStat'); if (!el) return; const S = self.__ALTS, T = Date.now();
+    if (!S || !S.rx || T - S.rx > 20000) { el.innerHTML = '<b class="neg">● Scanner meldet sich nicht</b> – Seite offen lassen bzw. neu laden'; return; }
+    const ago = t => t ? Math.max(0, Math.round((T - t) / 1000)) + ' s' : '–', hm = t => t ? new Date(t).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '–';
+    el.innerHTML = `<b class="pos">● Live</b> · Kurse ${S.ws ? 'per WebSocket (sekündlich)' : 'per REST (minütlich)'} · Breakout/Retest-Kandidaten (${S.watch || 0}) jede Sekunde geprüft, zuletzt vor ${ago(S.watchAt)} · Vorauswahl (${S.nAll || 0} Coins) alle 30 s, zuletzt vor ${ago(S.evalAt)} · Voll-Scan aller Coins nach jedem 1H-Kerzenschluss, nächster ${hm(S.next)} · Neue Zeilen erscheinen nur, wenn ein Setup den Zustand wechselt (Breakout, Retest, Bestätigung, ungültig, abgelaufen).`;
+  }
+  setInterval(slStat, 1000);
   function render(force) {
     const box = $('jr'); if (!box) return;
     const D = data(), L = D.L, key = src + bot + L.length + ':' + (L.length ? Math.max(...L.map(t => t.ct || 0)) : 0) + ':' + slog.length + ':' + trades.map(t => t.id + t.st).join(',');
@@ -3352,8 +3361,8 @@ refTick(); renderActive(Date.now()); renderLog();
   }
   function slogHtml() {
     const L = slog.filter(r => bot === 'Alle' || r.bot === bot).slice(-40).reverse();
-    if (!L.length) return '<h3 class="jh">Setup-Protokoll · auch ohne Entry</h3><p class="note">Noch keine Setups protokolliert. Ab «Zone erreicht» wird jeder Zustand gespeichert, ebenso jede Invalidierung.</p>';
-    return `<h3 class="jh">Setup-Protokoll · auch ohne Entry <span class="mut">(${slog.length} Einträge, neueste 40)</span></h3>
+    if (!L.length) return '<h3 class="jh">Setup-Protokoll · auch ohne Entry</h3><p class="note" id="slStat"></p><p class="note">Noch keine Setups protokolliert. Ab «Zone erreicht» wird jeder Zustand gespeichert, ebenso jede Invalidierung.</p>';
+    return `<h3 class="jh">Setup-Protokoll · auch ohne Entry <span class="mut">(${slog.length} Einträge, neueste 40)</span></h3><p class="note" id="slStat"></p>
       <div class="logwrap"><table class="jtab"><thead><tr><th>Zeit</th><th>Bot</th><th>Coin</th><th>Richtung</th><th>Zustand</th><th>Zone</th><th>Anker / Invalidierung</th><th>Entry / SL / TP1</th><th>CRV</th><th>Grund</th><th>Ergebnis</th></tr></thead><tbody>
       ${L.map(r => `<tr><td>${dt(r.t)}</td><td>${esc(r.bot)}</td><td>${esc(String(r.sym).replace(/USDT$/, ''))}</td><td class="${r.dir > 0 ? 'pos' : 'neg'}">${r.dir > 0 ? 'Long' : 'Short'}</td><td>${esc(SLST[r.state] || r.state)}</td><td>${r.strat === 'br' ? (r.depth != null ? 'Retest ' + nf(r.depth, 2) + ' ATR' : r.cls ? 'Klasse ' + esc(r.cls) : '–') : r.ret != null ? nf(r.ret, 1) + ' %' : '–'}</td><td>${nf(r.lo, 4)} → ${nf(r.hi, 4)}</td><td>${r.entry != null ? nf(r.entry, 4) + ' / ' + nf(r.sl, 4) + ' / ' + nf(r.tp && r.tp[0], 4) : '–'}</td><td>${r.rr1 != null ? '1:' + nf(r.rr1, 1) : '–'}</td><td>${esc(r.state === 'ENTRY_READY' ? (r.setup || '') + ' · ' + (r.conf || '') + ' · ' + r.sc + '/100' : r.note || '')}</td><td>${esc(slogResult(r))}</td></tr>`).join('')}</tbody></table></div>
       <div class="afl jx"><button id="jrSlogCsv">Setup-Protokoll als CSV</button></div>`;

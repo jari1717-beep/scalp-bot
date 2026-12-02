@@ -1978,7 +1978,7 @@ function alEval() {
     const why = riskCheck(c, AL.trades.filter(t => t.st === 'aktiv'), s => AL.ret[s], btc.ret, SCC); if (why) { c.skip = 'Risiko: ' + why; continue; }
     const t = mkTrade(c, Tn); if (t) { AL.trades.push(t); c.opened = t.id; alLog('Papier-Trade ' + (c.dir > 0 ? 'Long ' : 'Short ') + c.sym + ' (' + c.grade + ', ' + c.su.setup + ')'); }
   }
-  AL.evalAt = Date.now();
+  AL.evalAt = Date.now(); AL.nEval = (AL.nEval || 0) + 1; AL.nCoins = rowsE.length; AL.nBr = cand.filter(c => c.su && (c.su.setup || BR_ACTIVE.has(c.su.state))).length;
 }
 let alQBusy = false;
 /* Beobachtungsliste: Coins in einem laufenden Setup (Zone nah bis Einstieg) werden alle 5 s mit dem Live-Kurs geprüft – wie der Swing Bot.
@@ -2043,7 +2043,7 @@ async function alLoop() {                                     // jede Minute: Ku
   if (!AL.busy && T >= AL.next) alScan();
 }
 function alFast() { const T = Date.now(); let ch = false; for (const t of AL.trades) { const k = AL.tick[t.sym]; if (t.st === 'aktiv' && k && T - k.t < 15000) { const s0 = t.st; alStep(t, k.p, T); if (t.st !== s0) ch = true; } } if (ch) alPost('tick');
-  const act = AL.trades.filter(t => t.st === 'aktiv'); post('altbeat', { watchAt: AL.watchAt || 0, watch: AL.watch ? AL.watch.size : 0, evalAt: AL.evalAt || 0, next: AL.next, nAll: alSet().length, ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, busy: !!AL.busy, prog: AL.prog });
+  const act = AL.trades.filter(t => t.st === 'aktiv'); post('altbeat', { nEval: AL.nEval || 0, nCoins: AL.nCoins || 0, nBr: AL.nBr || 0, watchAt: AL.watchAt || 0, watch: AL.watch ? AL.watch.size : 0, evalAt: AL.evalAt || 0, next: AL.next, nAll: alSet().length, ws: !!AL.wsLast && Date.now() - AL.wsLast < 15000, busy: !!AL.busy, prog: AL.prog });
   if (act.length) post('altpx', { u: act.map(t => ({ id: t.id, px: t.px, uR: t.uR, hit: t.hit, sl: t.sl, be: t.be, mfe: t.mfe, mae: t.mae, fundR: t.fundR })) }); }   // alle 5 s: Live-Kurs der offenen Trades → Live-Kontostand
 
 /* ---------- 9. Scanner-Backtest: chronologisch, gleiche Module, Gebühren, Slippage, historisches Funding ----------
@@ -2219,7 +2219,9 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ==
     for (const x of ['alt-bt-jr', 'swing-bt']) { try { localStorage.removeItem(x); localStorage.setItem(k, j); console.warn('Speicher voll: ' + x + ' verworfen, damit ' + k + ' gespeichert bleibt'); return true; } catch (e) {} }
     return false; } };
 let slog = store.get('setup-log', []);   // Setup-Protokoll (Swing Bot + Scanner), auch Setups ohne Entry
-function slogAdd(rec) { if (!rec || !rec.sym) return; slog.push(rec); if (slog.length > 1500) slog = slog.slice(-1500); store.set('setup-log', slog); }
+function slogAdd(rec) { if (!rec || !rec.sym) return;
+  if (rec.key != null && slog.some(r => r.bot === rec.bot && r.sym === rec.sym && r.dir === rec.dir && r.key === rec.key && r.state === rec.state)) return;   // gleicher Impuls + gleicher Zustand schon protokolliert (z. B. nach Neuladen der Seite) → kein Doppeleintrag
+  slog.push(rec); if (slog.length > 1500) slog = slog.slice(-1500); store.set('setup-log', slog); }
 $('bal').value = '1000.00';   // Referenz-Konto: wird nur von Papier-Trades verändert (refTick), nicht von Hand
 let AC = null, sndOn = store.get('scalp-snd', true);
 function unlock() {
@@ -3305,7 +3307,7 @@ refTick(); renderActive(Date.now()); renderLog();
     const el = $('slStat'); if (!el) return; const S = self.__ALTS, T = Date.now();
     if (!S || !S.rx || T - S.rx > 20000) { el.innerHTML = '<b class="neg">● Scanner meldet sich nicht</b> – Seite offen lassen bzw. neu laden'; return; }
     const ago = t => t ? Math.max(0, Math.round((T - t) / 1000)) + ' s' : '–', hm = t => t ? new Date(t).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' }) : '–';
-    el.innerHTML = `<b class="pos">● Live</b> · Kurse ${S.ws ? 'per WebSocket (sekündlich)' : 'per REST (minütlich)'} · Breakout/Retest-Kandidaten (${S.watch || 0}) jede Sekunde geprüft, zuletzt vor ${ago(S.watchAt)} · Vorauswahl (${S.nAll || 0} Coins) alle 30 s, zuletzt vor ${ago(S.evalAt)} · Voll-Scan aller Coins nach jedem 1H-Kerzenschluss, nächster ${hm(S.next)} · Neue Zeilen erscheinen nur, wenn ein Setup den Zustand wechselt (Breakout, Retest, Bestätigung, ungültig, abgelaufen).`;
+    el.innerHTML = `<b class="pos">● Live</b> · Kurse ${S.ws ? 'per WebSocket (sekündlich)' : 'per REST (minütlich)'} · Breakout/Retest-Kandidaten (${S.watch || 0}) jede Sekunde geprüft, zuletzt vor ${ago(S.watchAt)} · alle ${S.nCoins || S.nAll || 0} Coins alle 30 s neu bewertet, zuletzt vor ${ago(S.evalAt)} (${S.nEval || 0} Durchläufe seit Öffnen, ${S.nBr || 0} Coins mit laufendem Breakout/Retest) · Voll-Scan aller Coins nach jedem 1H-Kerzenschluss, nächster ${hm(S.next)} · Neue Zeilen erscheinen nur, wenn ein Setup den Zustand wechselt (Breakout, Retest, Bestätigung, ungültig, abgelaufen).`;
   }
   setInterval(slStat, 1000);
   function render(force) {

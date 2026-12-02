@@ -946,7 +946,7 @@ function brSetup(A, dir, V, ctx) {
   // Ziele (Kap. 10–15): Kandidaten aus Gegenzonen, relevanten 1H-Swings, 4H- und 1D-Swings und Fibonacci-Extensions 1,272 / 1,618 / 2,0
   // (A = Extrem der Range vor dem Breakout, B = Breakout-Extrem, C = Retest-Extrem). Zonen- und Swing-Ziele liegen 0,10 ATR VOR dem Level (Kap. 13).
   const beyond = p2 => dir * (p2 - P) > 0.1 * at, front = p2 => p2 - dir * 0.1 * at, cand = [];
-  for (const q2 of brZones(c, -dir, at, L + 1, pv).concat(brZones(c, dir, at, L + 1, pv).filter(q2 => q2 !== z))) if (q2.n >= BR.minTouch) { const lv = dir > 0 ? q2.lo : q2.hi; cand.push({ p: front(lv), lv, k: '1H', t: 'Gegenzone (' + q2.n + '× berührt)' }); }
+  for (const q2 of brZones(c, -dir, at, L + 1, pv).concat(brZones(c, dir, at, L + 1, pv).filter(q2 => q2 !== z))) if (q2.n >= BR.minTouch) { const lv = dir > 0 ? q2.lo : q2.hi; cand.push({ p: front(lv), lv, k: 'ZONE', t: 'Gegenzone (' + q2.n + '× berührt)' }); }
   for (const p2 of (dir > 0 ? pv.hi : pv.lo)) { if (p2.i + BR.k > L) continue; let rx = p2.p; for (let j = p2.i + 1; j <= Math.min(L, p2.i + 10); j++) { const v2 = dir > 0 ? c[j].l : c[j].h; if (dir * (rx - v2) > 0) rx = v2; }
     if (dir * (p2.p - rx) >= (ATR[p2.i] || at)) cand.push({ p: front(p2.p), lv: p2.p, k: '1H', t: '1H-Swing-' + (dir > 0 ? 'Hoch' : 'Tief') }); }   // relevant nur mit Reaktion ≥ 1 ATR (Kap. 4.3)
   for (const p2 of ((dir > 0 ? K0.pv4.hi : K0.pv4.lo) || [])) if (p2.i + 3 <= L5) cand.push({ p: front(p2.p), lv: p2.p, k: 'HTF', t: '4H-Swing' });
@@ -957,9 +957,11 @@ function brSetup(A, dir, V, ctx) {
   if (fR > 0) for (const lv of [1.272, 1.618, 2]) cand.push({ p: rl + dir * fR * lv, lv: rl + dir * fR * lv, k: 'FIB', t: 'Fib-Extension ' + lv });
   const nrr = p2 => (dir * (p2 - P) - cst) / (d + cst), rr = p2 => dir * (p2 - P) / d;   // Netto-CRV inkl. Gebühren + Slippage (Kap. 16.1)
   const cl = []; for (const q2 of cand.filter(q2 => beyond(q2.p)).sort((u, v) => dir * (u.p - v.p))) { const last = cl[cl.length - 1];   // Ziele innerhalb 0,5R = ein Cluster (Konfluenz), Preis = vorderstes Level
-    if (last && dir * (q2.p - last.p) < 0.5 * d) { if (!last.t.includes(q2.t)) last.t += ' + ' + q2.t; if (q2.k === 'HTF' || q2.k === 'FIB') last.big = true; last.n++; } else cl.push({ p: q2.p, t: q2.t, big: q2.k === 'HTF' || q2.k === 'FIB', n: 1 }); }
+    if (last && dir * (q2.p - last.p) < 0.5 * d) { if (!last.t.includes(q2.t)) last.t += ' + ' + q2.t; if (q2.k === 'HTF' || q2.k === 'FIB') last.big = true; if (q2.k !== '1H') last.str = true; last.n++; } else cl.push({ p: q2.p, t: q2.t, big: q2.k === 'HTF' || q2.k === 'FIB', str: q2.k !== '1H', n: 1 }); }
   if (!cl.length) return out('Kein valides Kursziel aus Struktur oder Fibonacci – kein Trade', 'INVALIDATED');
-  const T1 = cl[0], T2 = cl[1], T3 = cl.slice(2).find(q2 => q2.big) || cl[2];
+  // TP1 = erstes MASSGEBLICHES Ziel (Gegenzone mit 2+ Berührungen, 4H/1D-Swing oder Fib-Extension); einzelne 1H-Swings sind kein massiver Widerstand (Kap. 4.3, 13) und zählen erst ab TP2
+  const i1 = cl.findIndex(q2 => q2.str), T1 = cl[i1], T2 = i1 >= 0 ? cl[i1 + 1] : null, T3 = i1 >= 0 ? cl.slice(i1 + 2).find(q2 => q2.big) || cl[i1 + 2] : null;
+  if (!T1) return out('Kein massgebliches Kursziel (Zone, 4H/1D-Swing, Fib) – kein Trade', 'INVALIDATED');
   x.rr1 = Math.round(rr(T1.p) * 100) / 100; x.nrr1 = Math.round(nrr(T1.p) * 100) / 100; x.obst = null;
   if (nrr(T1.p) < 2) return Object.assign(out('Risiko-Prüfung: erstes Ziel (' + T1.t + ') netto nur 1:' + nrr(T1.p).toFixed(2) + ' – CRV bis TP1 unter 1:2', 'INVALIDATED'), { sc: 0 });
   if (!T2 || !T3) return out('Risiko-Prüfung: kein strukturelles ' + (T2 ? 'TP3' : 'TP2') + ' vorhanden – Ziele werden nicht erfunden', 'INVALIDATED');

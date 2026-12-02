@@ -228,7 +228,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
     <h2>Engine · Live-Datenfluss</h2>
     <div class="brainbox" id="brain3d"><canvas id="brainGL" aria-label="3D-Erdkugel: Live-Datenströme von Bitcoin, Ethereum, Gold und Silber zu den Indikatoren"></canvas><div class="b3o" id="b3o"></div><div class="b3f" id="b3f"></div></div>
   </section>
-  <p class="disc">Strategie seit 01.12.2026 (abends): Breakout + Retest nach Master-Spezifikation 3.0 (Swing Bot und Altcoin-Scanner identisch) · Zustandsmaschine: Zone → Breakout-Kandidat → Breakout bestätigt → Retest → Bestätigung → Einstieg · Zonen aus bestätigten 1H-Swing-Punkten (3/3), mind. 2 Berührungen, ATR-Cluster · Breakout nur per Kerzenschluss jenseits der Zone + 0,10 ATR, Kerze in Richtung, Schluss im oberen Bereich (CLV ≥ 0,6), Volumen ≥ 1,5× · Retest bis Zone + 0,20 ATR, Schluss klar jenseits der Zone = Fakeout, Setup max. 12 h · Bestätigung: geschlossene Kerze zurück auf der richtigen Seite der Zone, Einstieg erst beim Bruch ihres Hochs/Tiefs (Methode B) · Stop hinter Retest-Extrem bzw. Zone + 0,20 ATR · Ziele 2R / 3R / 5R, Teilverkauf 30/30/40 % · Signalqualität 0–100 (Struktur, Zone, Breakout, Volumen, Retest, Liquidität, relative Stärke, Gesamtmarkt, CRV), Signal ab 70 · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1, max. 7 Tage · 1 Trade pro Breakout · Risiko 1 % pro Trade. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
+  <p class="disc">Strategie seit 01.12.2026 (abends): Breakout + Retest nach Master-Spezifikation 3.0 (Swing Bot und Altcoin-Scanner identisch) · Zustandsmaschine: Zone → Breakout-Kandidat → Breakout bestätigt → Retest → Bestätigung → Einstieg · Zonen aus bestätigten 1H-Swing-Punkten (3/3), mind. 2 Berührungen, ATR-Cluster · Breakout nur per Kerzenschluss jenseits der Zone + 0,10 ATR, Kerze in Richtung, Schluss im oberen Bereich (CLV ≥ 0,6), Volumen ≥ 1,5× · Retest bis Zone + 0,20 ATR, Schluss klar jenseits der Zone = Fakeout, Setup max. 12 h · Bestätigung: geschlossene Kerze zurück auf der richtigen Seite der Zone, Einstieg erst beim Bruch ihres Hochs/Tiefs (Methode B) · Stop hinter Retest-Extrem bzw. Zone + 0,20 ATR · Ziele aus der Struktur (seit 02.12.): TP1 nächste Gegenzone (CRV mind. 1:2, sonst kein Trade), TP2 übernächste Zone, TP3 nächster 4H-Swing, ohne Zone Measured Move der Range vor dem Breakout, Teilverkauf 30/30/40 % · Signalqualität 0–100 (Struktur, Zone, Breakout, Volumen, Retest, Liquidität, relative Stärke, Gesamtmarkt, CRV), Signal ab 70 · nach TP1 Stop auf Break-even, nach TP2 Stop auf TP1, max. 7 Tage · 1 Trade pro Breakout · Risiko 1 % pro Trade. Signale sind keine Anlageberatung – zuerst auf Papier testen.</p>
 </main>
 
 <div class="btp" id="btp" hidden></div>
@@ -847,7 +847,7 @@ function brScore(f, n, eq, dir, x, ctx) {
   add('Volumen', f.rvol2, 6, 'Breakout-Volumen ' + x.rvol + '×'); add('Volumen', !f.rvol2 && f.rvol, 4, 'Breakout-Volumen ' + x.rvol + '×'); add('Volumen', f.vz2, 4);
   add('Retest', !f.undercut, 6, 'sauberer Retest'); add('Retest', f.inZone, 4); add('Retest', f.rtVolDown, 4, 'Retest mit weniger Volumen'); add('Retest', f.cdl, 3); add('Retest', f.avwap, 3, 'hält Anchored VWAP');
   add('Liquidität', f.liq, 10, ctx.liq == null ? 'Liquidität angenommen (Top-Futures)' : ''); add('Relative Stärke', f.rs, 5, ctx.rs == null ? 'Momentum' : 'relative Stärke zu BTC');
-  add('Gesamtmarkt', f.mkt, 5, ctx.mkt == null ? 'Tages-Momentum' : 'BTC in Richtung'); add('Freie Bahn bis TP1', f.noObst, 5, 'freie Bahn bis TP1');
+  add('Gesamtmarkt', f.mkt, 5, ctx.mkt == null ? 'Tages-Momentum' : 'BTC in Richtung'); add('CRV', f.crv3 != null ? f.crv3 : f.noObst, 5, f.crv3 != null ? 'CRV bis TP1 1:' + x.rr1 : 'freie Bahn bis TP1');   // seit 02.12.: TP1 = erste Gegenzone, also freie Bahn per Definition – Punkte für CRV ≥ 1:3
   const sc = Math.min(100, Object.values(parts).reduce((a, b) => a + b, 0));
   return { sc, parts, why };
 }
@@ -936,15 +936,34 @@ function brSetup(A, dir, V, ctx) {
   let sl = (dir > 0 ? Math.min(rl, z.lo) : Math.max(rl, z.hi)) - dir * BR.slBuf * at, d = dir * (P - sl);
   if (d > BR.maxStop * at) return out('Risiko-Prüfung: Stop zu weit (' + (d / at).toFixed(1) + ' ATR)', 'INVALIDATED');
   d = Math.max(d, BR.minStop * at, P * COST / CFG.maxCostR); sl = P - dir * d;
-  const tp = BR.tp.map(r => P + dir * r * d); x.rr1 = BR.tp[0];
-  const opp = brZones(c, -dir, at, L + 1, pv).concat(brZones(c, dir, at, L + 1, pv).filter(q2 => q2 !== z)).filter(q2 => q2.n >= BR.minTouch && dir * ((dir > 0 ? q2.lo : q2.hi) - P) > 0.1 * at && dir * (tp[0] - (dir > 0 ? q2.lo : q2.hi)) > 0);
-  f.noObst = !opp.length; x.obst = opp.length ? (dir > 0 ? Math.min(...opp.map(q2 => q2.lo)) : Math.max(...opp.map(q2 => q2.hi))) : null;
+  // Ziele aus der Marktstruktur (seit 02.12.2026, ersetzt feste 2R/3R/5R):
+  // TP1 = nächste Gegenzone (Vorderkante, mind. 2 Berührungen), TP2 = übernächste Zone, TP3 = nächster bestätigter 4H-Swing dahinter.
+  // Fehlt eine Zone (Preisfindung): Measured Move = Range vor dem Breakout ab Zonenkante projiziert (1× / 1,618× / 2,618× / 4,236×).
+  // CRV-Pflicht: TP1 mind. 2R vom Entry, sonst kein Trade. Ziele mind. 0,5R auseinander.
+  const beyond = p => dir * (p - P) > 0.1 * at, srt = (p1, p2) => dir * (p1 - p2);
+  const zl = brZones(c, -dir, at, L + 1, pv).concat(brZones(c, dir, at, L + 1, pv).filter(q2 => q2 !== z)).filter(q2 => q2.n >= BR.minTouch).map(q2 => dir > 0 ? q2.lo : q2.hi).filter(beyond).sort(srt);
+  const sw4 = ((dir > 0 ? K0.pv4.hi : K0.pv4.lo) || []).filter(p2 => p2.i + 3 <= L5).map(p2 => p2.p).filter(beyond).sort(srt);
+  let base = e; for (let j = Math.max(0, b - 24); j < b; j++) { const v2 = dir > 0 ? c[j].l : c[j].h; if (dir * (base - v2) > 0) base = v2; }
+  const H = dir * (e - base), mm = H > 0 ? [1, 1.618, 2.618, 4.236].map(m2 => e + dir * m2 * H).filter(beyond) : [];
+  const gap = 0.5 * d, tp = [], src = [], after = (L2, from) => L2.find(p2 => dir * (p2 - from) >= gap);
+  const pick = (lists, from) => { for (const [L2, nm2] of lists) { const v2 = from == null ? L2[0] : after(L2, from); if (v2 != null) return [v2, nm2]; } return null; };
+  const t1 = zl.length ? [zl[0], 'Gegenzone'] : mm.length ? [mm[0], 'Measured Move'] : null;
+  if (!t1) return out('Kein Kursziel aus der Struktur ableitbar – kein Trade', 'INVALIDATED');
+  tp.push(t1[0]); src.push(t1[1]);
+  const rr1 = dir * (tp[0] - P) / d; x.rr1 = Math.round(rr1 * 100) / 100; x.obst = null;   // TP1 ist selbst die erste Gegenzone – kein Hindernis davor
+  if (rr1 < 2) return Object.assign(out('Risiko-Prüfung: ' + t1[1] + ' bei ' + rr1.toFixed(2) + 'R – CRV bis TP1 unter 1:2', 'INVALIDATED'), { sc: 0 });
+  const t2 = pick([[zl, 'Gegenzone'], [mm, 'Measured Move']], tp[0]) || [tp[0] + dir * d, '+1R'];
+  tp.push(t2[0]); src.push(t2[1]);
+  const t3 = pick([[sw4, '4H-Swing'], [zl, 'Gegenzone'], [mm, 'Measured Move']], tp[1]) || [tp[1] + dir * 2 * d, '+2R'];
+  tp.push(t3[0]); src.push(t3[1]);
+  x.rr2 = Math.round(dir * (tp[1] - P) / d * 100) / 100; x.rr3 = Math.round(dir * (tp[2] - P) / d * 100) / 100; x.tpSrc = src; x.mmH = H > 0 ? H : null;
+  f.noObst = true; f.crv3 = rr1 >= 3;
   // 7. Bewertung nach Kap. 17 (Marktstruktur 15 · Zone 15 · Breakout 15 · Volumen 10 · Retest 20 · Liquidität 10 · Relative Stärke 5 · Gesamtmarkt 5 · CRV 5)
   const fresh = Math.exp(-((b - z.last) / BR.decayH)); x.fresh = Math.round(fresh * 100) / 100; f.fresh = fresh >= 0.5; f.touch3 = z.n >= 3;
   const R = dir > 0 ? r14[L] : 100 - r14[L]; f.mom = R > 50 && dir * md.hist[L] > 0; x.rsi = Math.round(R);
   f.liq = ctx.liq == null ? true : !!ctx.liq; x.liqSrc = ctx.liq == null ? 'angenommen (Top-Futures-Markt, kein Orderbuch-Wert)' : 'gemessen'; f.rs = ctx.rs == null ? f.mom : dir * ctx.rs > 0; f.mkt = ctx.mkt == null ? dir * (e50[L15] - e50[L15 - 3]) > 0 : !!ctx.mkt;
   const S = brScore(f, z.n, z.eq, dir, x, ctx); let sc = S.sc; why.push(...S.why); x.parts = S.parts;
-  why.unshift('Retest bestätigt: ' + x.conf);
+  why.unshift('Retest bestätigt: ' + x.conf); why.push('Ziele: ' + src.map((s2, i) => 'TP' + (i + 1) + ' ' + s2 + ' ' + [x.rr1, x.rr2, x.rr3][i].toFixed(1) + 'R').join(' · '));
   const setup = 'Breakout-Retest ' + x.cls;
   if (V.score !== false && sc < BR.threshold) return Object.assign(out('Retest bestätigt, aber Signalqualität ' + sc + ' < ' + BR.threshold, 'SETUP_CONFIRMED'), { sc });
   return { sc, setup, why, f, x, a, note: '', state: 'ENTRY_READY', key: a.key, plan: { d, sl, tp, w: BR.w }, zone: z, b, q };
@@ -2449,7 +2468,7 @@ function brTable(f, x, dir, score, conf, sym) {   // Analyse eines Breakout+Rete
     ['Bestätigung', `<td class="pos">${esc(conf || x.conf || '–')}</td>`], ['Einstieg (Methode B)', `<td>über ${pf(x.trig)}</td>`],
     ['4H-Trend / Struktur', Y(f.trend4 && f.struct4, L ? 'Bullisch · HH/HL' : 'Bärisch · LH/LL', (f.trend4 ? 'EMA ok' : 'EMA gegen') + ' · ' + (f.struct4 ? 'Struktur ok' : 'Struktur unklar'))], ['Tagestrend (EMA200)', Y(f.trendD, L ? 'darüber' : 'darunter', 'gegen')],
     ['Momentum / relative Stärke', Y(f.rs, 'in Richtung', 'gegen')], ['BTC / Gesamtmarkt', Y(f.mkt, 'in Richtung', 'gegen')], ['Liquidität', Y(f.liq, 'ausreichend', 'gering')],
-    ['Hindernis vor TP1', Y(f.noObst, 'keins', 'Zone bei ' + pf(x.obst))], ['RRR TP1 / TP2 / TP3', '<td>1:2 · 1:3 · 1:5</td>'], ['Signalqualität', `<td><b>${score != null ? score : '–'}/100</b></td>`]];
+    ['Hindernis vor TP1', Y(f.noObst, 'keins', 'Zone bei ' + pf(x.obst))], ['RRR TP1 / TP2 / TP3', `<td>${x.rr2 != null ? '1:' + n(x.rr1, 1) + ' · 1:' + n(x.rr2, 1) + ' · 1:' + n(x.rr3, 1) + (x.tpSrc ? '<br><small>' + x.tpSrc.map(esc).join(' · ') + '</small>' : '') : '1:2 · 1:3 · 1:5'}</td>`], ['Signalqualität', `<td><b>${score != null ? score : '–'}/100</b></td>`]];
   return `<table class="sigt">${rows.map(([a, b]) => `<tr><td>${a}</td>${b}</tr>`).join('')}</table>`;
 }
 function sigTable(f, x, dir, score, conf, sym) {

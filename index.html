@@ -189,7 +189,7 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 02.12. 02:46</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 02.12. 03:04</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <button id="halt" class="halt" type="button" title="Stoppt sofort alle neuen Signale und Papier-Trades (Swing Bot und Scanner). Offene Papier-Trades laufen weiter.">Not-Aus</button>
@@ -1154,6 +1154,7 @@ function manage(sym, p, T) {
       if (i === 0) { t.sl = t.entry * (1 + t.dir * (2 * CFG.fee + CFG.slip)); t.be = true; } // Break-even ab angezeigtem Entry inkl. Gebühren
       if (i === 1) t.sl = t.tp[0];
     }
+    t.uR = result(t, p, 'Markt').f.raw;   // Live-Ergebnis, wenn jetzt zum Markt geschlossen würde (netto, ungerundet) – für den Live-Kontostand
     if (t.hit[2]) finish(t, t.tp[2], T, 'TP3');
     else if (t.dir * (p - t.sl) <= 0) finish(t, t.sl, T, t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL');
     else if (T - t.t > CFG.maxHold) finish(t, p, T, 'Zeit (7 Tage)');
@@ -1166,7 +1167,7 @@ function finish(t, px, T, why) {
   t.st = 'zu'; t.exit = px;
   const res = result(t, px, why);
   t.re = res.e.net; t.reg = res.e.gross; t.costE = res.e.cost;          // ab angezeigtem Entry (das, was du siehst)
-  t.r = res.f.net; t.rg = res.f.gross; t.cost = res.f.cost;            // realistisch: Einstieg 10 s später (Statistik)
+  t.r = res.f.net; t.rg = res.f.gross; t.cost = res.f.cost; t.rRaw = res.f.raw;   // realistisch: Einstieg 10 s später (Statistik)
   S[t.sym][t.strat === 'fib' ? 'coolF' : 'cool'] = T + CFG.cooldown;
 }
 /* Ergebnis in R: je 1/3 Position pro TP, Rest zum Ausstiegskurs; Gebühren auf Ein- und Ausstieg, Slippage bei Market-Ausstieg */
@@ -1178,7 +1179,7 @@ function result(t, px, why) {
       g += t.dir * (ex - base) * wi; cost += CFG.fee * (base + ex) * wi;
     }
     const q = v => Math.round(v / t.d * 100) / 100;
-    return { gross: q(g), cost: q(cost), net: q(g - cost) };
+    return { gross: q(g), cost: q(cost), net: q(g - cost), raw: (g - cost) / t.d };   // raw = ungerundet (Referenz-Konto)
   };
   return { e: calc(t.entry), f: calc(t.fill) };
 }
@@ -1812,12 +1813,12 @@ function riskCheck(c, open, retOf, btcRet, cfg) {
 function alCalc(t, px, why) {
   const mkt = why !== 'TP3', fee = t.fee, slip = t.slip;
   const one = base => { let g = 0, c = 0; for (let i = 0; i < 3; i++) { const ex = t.hit[i] ? t.tp[i] : px * (1 - t.dir * (mkt ? slip : 0)), wi = t.w ? t.w[i] : 1 / 3; g += t.dir * (ex - base) * wi; c += fee * (base + ex) * wi; }
-    const q = v => Math.round(v / t.d * 100) / 100, fr = Math.round((t.fundR || 0) * 100) / 100; return { gross: q(g), cost: q(c), fund: fr, net: Math.round((q(g) - q(c) - fr) * 100) / 100 }; };
+    const q = v => Math.round(v / t.d * 100) / 100, fr = Math.round((t.fundR || 0) * 100) / 100; return { gross: q(g), cost: q(c), fund: fr, net: Math.round((q(g) - q(c) - fr) * 100) / 100, raw: (g - c) / t.d - (t.fundR || 0) }; };
   return { e: one(t.entry), f: one(t.fill) };
 }
 function alClose(t, px, T, why) {
   if (t.st !== 'aktiv') return; const r = alCalc(t, px, why);
-  t.st = 'zu'; t.ct = T; t.exit = px; t.res = why; t.re = r.e.net; t.r = r.f.net; t.cost = r.f.cost; t.fundCost = r.f.fund; t.hold = Math.round((T - t.t) / 60000);
+  t.st = 'zu'; t.ct = T; t.exit = px; t.res = why; t.re = r.e.net; t.r = r.f.net; t.rRaw = r.f.raw; t.cost = r.f.cost; t.fundCost = r.f.fund; t.hold = Math.round((T - t.t) / 60000);
   if (t.seg === undefined && AL.btc) { t.btc1 = AL.btc.regime; t.alarm1 = AL.btc.alarm || 0; }   // Journal: BTC-Lage beim Ausstieg (nur live)
 }
 function alStep(t, p, T) {                                    // gleiche Verwaltung wie live: TP1 → Break-even inkl. Gebühren, TP2 → Stop auf TP1
@@ -1826,6 +1827,7 @@ function alStep(t, p, T) {                                    // gleiche Verwalt
   for (let i = 0; i < 3; i++) if (!t.hit[i] && t.dir * (p - t.tp[i]) >= 0) {
     t.hit[i] = T || 1; if (i === 0) { t.sl = t.entry * (1 + t.dir * (2 * t.fee + t.slip)); t.be = true; } if (i === 1) t.sl = t.tp[0];
   }
+  t.uR = alCalc(t, p, 'Markt').f.raw;   // Live-Ergebnis bei Schliessen jetzt (netto inkl. Funding, ungerundet)
   if (t.hit[2]) alClose(t, t.tp[2], T, 'TP3');
   else if (t.dir * (p - t.sl) <= 0) alClose(t, t.dir > 0 ? Math.min(p, t.sl) : Math.max(p, t.sl), T, t.hit[1] ? 'Stop @TP1' : t.be ? 'Break-even' : 'SL');
   else if (T - t.t > CFG.maxHold) alClose(t, p, T, 'Zeit (7 Tage)');
@@ -1914,7 +1916,7 @@ function alSet() { const m = new Map(); for (const r of (AL.short || []).concat(
 function alPick(L, S, modDir) { if (L.setup && !S.setup) return 1; if (S.setup && !L.setup) return -1; if (L.setup && S.setup) return (L.hsc || 0) >= (S.hsc || 0) ? 1 : -1;
   const rk = st => { const v = BR_RANK[st] || 0; return v >= 2 ? v : 0; }, a = rk(L.state), b = rk(S.state);   /* nur ein echter Breakout-Ablauf schlägt die Modul-Richtung */ return a === b ? (modDir || 1) : b > a ? -1 : 1; }   // ohne Unterschied im Setup entscheiden die Module die Richtung
 function alEval() {
-  const rowsE = alSet(), ctx = AL.ctx, btc = ctx.btc, T2 = now(), cand = []; AL.watch = AL.watch || new Map();
+  const rowsE = alSet(), ctx = AL.ctx, btc = ctx.btc, T2 = now(), cand = []; AL.watch = new Map();   // Beobachtungsliste jedes Mal neu aus dem aktuellen Stand
   for (const r of rowsE) {
     const tk = AL.tick[r.s] || {}, stale = !tk.t || Date.now() - tk.t > STALE_MS, P = tk.p || r.P, h1c = r.h1 && !r.h1.gaps ? closed(r.h1, TFS.e, T2) : null;
     r.liq = alLiq(r.s, Date.now(), 4 * 3600000);
@@ -1949,7 +1951,8 @@ function alEval() {
 let alQBusy = false;
 /* Beobachtungsliste: Coins in einem laufenden Setup (Zone nah bis Einstieg) werden alle 5 s mit dem Live-Kurs geprüft – wie der Swing Bot.
    Entsteht ein Einstieg, läuft sofort die volle Bewertung (gleiche Regeln, Risiko-Prüfung, Papier-Trade). */
-function alWatch() {
+function alWatch() { try { alWatch1(); } catch (e) { alLog('Beobachtung: ' + e.message); } }
+function alWatch1() {
   if (AL.busy || alQBusy || !AL.watch || !AL.watch.size || !AL.ctx) return;
   const T2 = now(), rows = alSet(); let hit = false;
   for (const [s, w] of AL.watch) {
@@ -2007,7 +2010,8 @@ async function alLoop() {                                     // jede Minute: Ku
   alPost('tick');
   if (!AL.busy && T >= AL.next) alScan();
 }
-function alFast() { const T = Date.now(); let ch = false; for (const t of AL.trades) { const k = AL.tick[t.sym]; if (t.st === 'aktiv' && k && T - k.t < 15000) { const s0 = t.st; alStep(t, k.p, T); if (t.st !== s0) ch = true; } } if (ch) alPost('tick'); }
+function alFast() { const T = Date.now(); let ch = false; for (const t of AL.trades) { const k = AL.tick[t.sym]; if (t.st === 'aktiv' && k && T - k.t < 15000) { const s0 = t.st; alStep(t, k.p, T); if (t.st !== s0) ch = true; } } if (ch) alPost('tick');
+  const act = AL.trades.filter(t => t.st === 'aktiv'); if (act.length) post('altpx', { u: act.map(t => ({ id: t.id, px: t.px, uR: t.uR, hit: t.hit, sl: t.sl, be: t.be, mfe: t.mfe, mae: t.mae, fundR: t.fundR })) }); }   // alle 5 s: Live-Kurs der offenen Trades → Live-Kontostand
 
 /* ---------- 9. Scanner-Backtest: chronologisch, gleiche Module, Gebühren, Slippage, historisches Funding ----------
    Historisch NICHT verfügbar: Open Interest (Binance nur 30 Tage), Long/Short-Ratio, Liquidationen, Orderbuch → Modul C fehlt, Score wird auf die verfügbaren Module skaliert.
@@ -2304,23 +2308,26 @@ function refSync(L, list) {   // idempotent: nimmt neue Trades auf, verbucht Sch
     const x = L.e[t.id], fin = t.st === 'zu' || t.st === 'verpasst';
     if (x && (x.st === 'zu' || x.st === 'verpasst')) continue;
     if (!x || x.st !== t.st || (fin && x.ct == null)) {
-      L.e[t.id] = { t: t.t, st: t.st, ct: fin ? (t.ct || t.t) : null, r: fin ? (t.st === 'zu' ? (t.r != null ? t.r : t.re) : 0) : null, d: t.d, entry: t.entry, src: String(t.id).startsWith('ALT-') ? 'alt' : 'swing' }; ch = true; }
+      L.e[t.id] = { t: t.t, st: t.st, ct: fin ? (t.ct || t.t) : null, r: fin ? (t.st === 'zu' ? (t.rRaw != null ? t.rRaw : t.r != null ? t.r : t.re) : 0) : null, d: t.d, entry: t.entry, src: String(t.id).startsWith('ALT-') ? 'alt' : 'swing' }; ch = true; }
   }
   if (ch) refReplay(L);
   return ch;
 }
-function refOpenPnl(L, list) { let s = 0; for (const t of list) { const x = t && L.e[t.id]; if (x && x.pnl == null && t.st === 'aktiv' && t.d > 0 && t.entry > 0 && t.px > 0) s += x.margin * 10 * livePnl(t, null).r * t.d / t.entry; } return s; }
+function refOpenPnl(L, list) { let s = 0; for (const t of list) { const x = t && L.e[t.id]; if (x && x.pnl == null && t.st === 'aktiv' && t.d > 0 && t.entry > 0) { const u = isFinite(t.uR) && t.uR != null ? t.uR : t.px > 0 ? livePnl(t, null).r : 0; s += x.margin * 10 * u * t.d / t.entry; } } return s; }   // uR = Ergebnis bei Schliessen jetzt (aus Engine/Scanner, wie beim echten Konto)
 /* ===/REF-LEDGER=== */
 let REFL = refLoad(store, Date.now());
 function refAll() { const m = new Map(); for (const t of hist.concat(trades, self.__ALT || store.get('alt-trades', []))) if (t && t.id) m.set(t.id, t); return [...m.values()]; }
-function refTick() { const all = refAll(); if (refSync(REFL, all)) store.set(REFL_KEY, REFL); const b = refBal(REFL), op = refOpenPnl(REFL, all); $('bal').value = b.toFixed(2);
-  const e = $('eqLive'); if (e) { e.textContent = 'live inkl. offene Trades: ' + (b + op).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USDT · Start 1000 am ' + new Date(REFL.start.t).toLocaleDateString('de-CH'); e.style.color = b + op >= REFL.start.bal ? 'var(--g)' : 'var(--r)'; } }
+function refTick() { const all = refAll(); if (refSync(REFL, all)) store.set(REFL_KEY, REFL); const b = refBal(REFL), op = refOpenPnl(REFL, all), eq = b + op;
+  $('bal').value = eq.toFixed(2); $('bal').dataset.real = String(b); $('bal').style.color = eq > REFL.start.bal ? 'var(--g)' : eq < REFL.start.bal ? 'var(--r)' : '';   // Kontostand = Equity: realisiert + offene Trades (live)
+  const f2 = v => v.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), nOpen = all.filter(t => t.st === 'aktiv' && REFL.e[t.id]).length;
+  const e = $('eqLive'); if (e) { e.textContent = 'realisiert ' + f2(b) + ' · offen ' + (op >= 0 ? '+' : '−') + f2(Math.abs(op)) + ' USDT (' + nOpen + ' Trade' + (nOpen === 1 ? '' : 's') + ') · Start 1000 am ' + new Date(REFL.start.t).toLocaleDateString('de-CH'); e.style.color = 'var(--mut)'; } }
+self.__refDebug = () => ({ trades, REFL, real: refBal(REFL) });   // nur lesend: für automatische Prüfungen
 function refPnl(t) { const x = t && REFL.e[t.id]; return x && x.pnl != null ? x.pnl : null; }
 function refSum(list) { let s = 0, n = 0; for (const t of list) { const u = refPnl(t); if (u != null) { s += u; n++; } } return { s, n, pct: s / REFL.start.bal * 100 }; }
 const usd = v => (v >= 0 ? '+' : '−') + Math.abs(v).toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function size(t) {
   const m0 = arguments[1];   // gebuchte Marge des Trades (Referenz-Konto); sonst 1 % des aktuellen Kontostands
-  const bal = +$('bal').value || 0; if (!(bal > 0) || !(t.d > 0) || !(t.entry > 0)) return null;   // kein / negativer Kontostand oder ungültiger Stop → keine Grösse
+  const el = $('bal'), bal = (el.dataset && +el.dataset.real) || +el.value || 0; if (!(bal > 0) || !(t.d > 0) || !(t.entry > 0)) return null;   // Marge-Basis = realisierter Kontostand (wie beim Verbuchen); kein / negativer Kontostand oder ungültiger Stop → keine Grösse
   const cost = (2 * (t.cfg ? t.cfg.fee : 0.0005) + 2 * (t.cfg ? t.cfg.slip : 0.0001)) * t.entry;
   const margin = m0 > 0 ? m0 : bal * 0.01, notional = margin * 10, qty = notional / t.entry;
   const qd = qty >= 100 ? 1 : qty >= 1 ? 3 : 4, stopPct = t.d / t.entry;
@@ -2346,7 +2353,7 @@ function card(t, T) {
     <div class="meter" style="background:linear-gradient(90deg,var(--r) 0 ${mp(0)},rgba(255,255,255,.12) ${mp(0)} calc(${mp(0)} + 0.4%),var(--g) calc(${mp(0)} + 0.4%))"><u style="left:${pos}%"></u></div>
     <div class="mlab rel"><span style="left:0">SL</span><span style="left:${mp(0)}">Entry</span>${t.tp.map((p, i) => `<span style="left:${mp(t.dir * (p - t.entry) / t.d)}">TP${i + 1}</span>`).join('')}</div>
     <div class="foot"><span>Kurs <b>${fp(s, t.px)}</b></span><span style="color:${pnl.net >= 0 ? 'var(--g)' : 'var(--r)'}"><b>${sign(pnl.r)} R${z ? ` · ${sign(pnl.net)} USDT` : ''}</b> netto <small style="color:var(--mut)">(Kurs ${sign(r)} R)</small></span><span title="Setup-Qualität nach Regeln – keine Gewinnwahrscheinlichkeit">Setup-Score <b>${t.score}</b>/100</span></div>
-    ${z ? `<div class="pos">Referenz: Marge <b>${z.margin.toFixed(2)} USDT</b> (1 %) × <b>${z.lev}</b> = Wert <b>${Math.round(z.notional).toLocaleString('de-CH')} USDT</b> · Grösse <b>${z.qty} ${SH[s]}</b> · Verlust beim SL inkl. Gebühren ≈ <b>${z.risk.toFixed(2)} USDT</b> (${(z.risk / (+$('bal').value) * 100).toFixed(2)} % vom Konto)${z.liqNear ? ' · <b class="neg">Stop liegt im Liquidationsbereich von 10× – Stop würde nicht greifen</b>' : ''}</div>` : ''}
+    ${z ? `<div class="pos">Referenz: Marge <b>${z.margin.toFixed(2)} USDT</b> (1 %) × <b>${z.lev}</b> = Wert <b>${Math.round(z.notional).toLocaleString('de-CH')} USDT</b> · Grösse <b>${z.qty} ${SH[s]}</b> · Verlust beim SL inkl. Gebühren ≈ <b>${z.risk.toFixed(2)} USDT</b> (${(z.risk / (z.margin * 100) * 100).toFixed(2)} % vom Konto)${z.liqNear ? ' · <b class="neg">Stop liegt im Liquidationsbereich von 10× – Stop würde nicht greifen</b>' : ''}</div>` : ''}
     <div class="why">${t.why.map(w => `<em>${esc(w)}</em>`).join('')}</div>
     ${t.f && ('zone' in t.f || t.f.br) ? `<details class="sigd"><summary>Analyse des Signals</summary>${sigTable(t.f, t.x || {}, t.dir, t.score, t.why[0], t.sym)}</details>` : ''}
   </article>`;
@@ -2982,6 +2989,7 @@ refTick(); renderActive(Date.now()); renderLog();
   AW.onmessage = e => {
     const m = e.data; if (!m) return;
     if (m.type === 'slog') { slogAdd(m.rec); return; }
+    if (m.type === 'altpx') { const by = new Map((self.__ALT || []).map(t => [t.id, t])); for (const u of m.u || []) { const t = by.get(u.id); if (t) Object.assign(t, u); } refTick(); return; }
     if (m.type === 'alt') { A = m; self.__ALT = m.trades; refTick(); store.set('alt-trades', m.trades.filter(t => t.st === 'aktiv' || t.t >= Date.now() - 90 * 86400000).slice(-800));
       if (m.at && !m.prog) store.set('alt-last', { res: m.res, btc: m.btc, sectors: m.sectors, at: m.at, evalAt: m.evalAt, n: m.n }); render(); }
     else if (m.type === 'altbt') { if (m.phase === 'done' && m.res && m.res.jr) store.set('alt-bt-jr', { jr: m.res.jr, days: m.res.days, at: Date.now() });   // Journal
@@ -3014,7 +3022,7 @@ refTick(); renderActive(Date.now()); renderLog();
       tr = `<div class="trd"><div><span>Entry</span><b>${fpx(su.entry, r.tick)}</b></div><div><span>Stop-Loss = Invalidierung</span><b class="neg">${fpx(su.sl, r.tick)}</b> <small>(${(su.d / su.entry * 100).toFixed(1)} %)</small></div>
         ${su.tp.map((p, i) => `<div><span>TP${i + 1} · ${su.f && !su.f.br ? ['Swing-' + (L ? 'Hoch' : 'Tief'), '127,2 %', '161,8 %'][i] + ' · ' : ''}${Math.round((su.w || [1 / 3, 1 / 3, 1 / 3])[i] * 100)} % · ${(r.dir * (p - su.entry) / su.d).toFixed(1)}R</span><b class="pos">${fpx(p, r.tick)}</b></div>`).join('')}
         <div><span>Setup</span><b>${esc(su.setup)} (${su.hsc}/100)</b></div></div>
-        ${z ? `<p>Referenz: Marge ${z.margin.toFixed(2)} USDT (1 %) × ${lev} · Grösse <b>${z.qty} ${esc(nm(r.sym))}</b> · Wert ${Math.round(z.notional).toLocaleString('de-CH')} USDT · Verlust beim SL inkl. Kosten <b>${z.risk.toFixed(2)} USDT (${(z.risk / (+$('bal').value) * 100).toFixed(2)} %)</b> · Gebühren ≈ ${fee.toFixed(2)} USDT · Slippage ≈ ${slp.toFixed(2)} USDT · Funding ≈ ${fday.toFixed(2)} USDT/Tag (${r.fund > 0 === L ? 'zahlst du' : 'erhältst du'}) · Liquidation ≈ ${fpx(liqP, r.tick)} ${liqOk ? '(weit hinter dem Stop)' : '<b class="neg">vor dem Stop – Hebel zu hoch</b>'}</p>` : '<p class="mut">Kontostand eintragen, um Positionsgrösse zu sehen.</p>'}
+        ${z ? `<p>Referenz: Marge ${z.margin.toFixed(2)} USDT (1 %) × ${lev} · Grösse <b>${z.qty} ${esc(nm(r.sym))}</b> · Wert ${Math.round(z.notional).toLocaleString('de-CH')} USDT · Verlust beim SL inkl. Kosten <b>${z.risk.toFixed(2)} USDT (${(z.risk / (z.margin * 100) * 100).toFixed(2)} %)</b> · Gebühren ≈ ${fee.toFixed(2)} USDT · Slippage ≈ ${slp.toFixed(2)} USDT · Funding ≈ ${fday.toFixed(2)} USDT/Tag (${r.fund > 0 === L ? 'zahlst du' : 'erhältst du'}) · Liquidation ≈ ${fpx(liqP, r.tick)} ${liqOk ? '(weit hinter dem Stop)' : '<b class="neg">vor dem Stop – Hebel zu hoch</b>'}</p>` : '<p class="mut">Kontostand eintragen, um Positionsgrösse zu sehen.</p>'}
         ${su.obstacle != null ? `<p class="mut">Nächster ${L ? 'Widerstand' : 'Support'}: ${fpx(su.obstacle, r.tick)}${su.obsCrit ? ' – näher als 1R' : ' – liegt vor TP1'}</p>` : ''}${su.hwhy && su.hwhy.length ? `<p class="mut">Strategie: ${su.hwhy.map(esc).join(' · ')}</p>` : ''}${su.f ? sigTable(su.f, su.x || {}, r.dir, su.hsc, (su.hwhy || [])[0], r.sym) : ''}`;
     }
     return `<div class="ad"><div class="adg">

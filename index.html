@@ -140,6 +140,8 @@ button.go{background:var(--g);color:#06110a;border-color:var(--g)}
 .btv.ok{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.4)}.btv.mid{background:rgba(245,200,76,.1);border-color:rgba(245,200,76,.4)}.btv.bad{background:rgba(240,70,70,.1);border-color:rgba(240,70,70,.4)}
 .btin h3{font-size:14px;margin:18px 0 8px}
 .btin .st td,.btin .st th{padding:7px 10px}
+td.vd{min-width:220px;font-size:12.5px}td.vd.ok{color:#86efac}td.vd.mid{color:#f3dc9a}td.vd.bad{color:#ff9a9a}i.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.upt{font-size:11.5px;color:var(--mut);cursor:help}.upt b{color:var(--ink);font-weight:600}.upt.lo b{color:#f3dc9a}
 button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:pointer;padding:0;text-align:left}button.lnk.on{color:var(--g);font-weight:700}button.lnk:hover{text-decoration:underline}
 .btsvg{width:100%;height:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}.btsvg .ax{fill:#7f8c86;font:11px Inter}
 .btleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut);margin-top:6px}.btleg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
@@ -189,11 +191,12 @@ button.lnk{background:none;border:0;color:var(--ink);font:500 13px Inter;cursor:
 </head>
 <body>
 <header class="top"><div class="wrap bar">
-  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 02.12. 03:04</small></div>
+  <div class="brand">Swing Bot<small>BTC · ETH · Gold · Silber · Binance Futures · 1H / 4H / 1D · Version 15.12. 01:06</small></div>
   <button class="stat chk" id="chk" aria-expanded="false"><span class="dot" id="dot"></span><span id="stx">verbinde …</span><span class="arr">▾</span></button>
   <div class="stat">Binance-Zeit <span class="clock" id="clk">--:--:--</span></div>
   <button id="halt" class="halt" type="button" title="Stoppt sofort alle neuen Signale und Papier-Trades (Swing Bot und Scanner). Offene Papier-Trades laufen weiter.">Not-Aus</button>
   <label class="bal" title="Referenz-Konto: Start 1000 USDT, jeder Papier-Trade mit 1 % Marge × 10 Hebel. Ändert sich nur durch Gewinne und Verluste der Trades.">Kontostand <input id="bal" type="text" value="1000.00" readonly tabindex="-1" aria-readonly="true"> USDT <small id="eqLive"></small></label>
+  <div class="upt" id="upt" title="Der Bot rechnet nur, solange diese Seite offen und im Vordergrund ist. Auf dem iPhone pausiert Safari die Seite bei gesperrtem Bildschirm oder in einer anderen App – dann wird nichts gescannt.">Laufzeit wird gemessen …</div>
   <button class="snd off" id="snd">Sound aktivieren</button>
   <button class="snd" id="btOpen">Backtest</button>
 </div><div class="wrap diag" id="diag" hidden></div></header>
@@ -1271,6 +1274,7 @@ async function boot() {
 onmessage = e => {
   const m = e.data || {};
   if (m.type === 'bt') { btAbort = false; backtest(m).catch(e => post('bt', { phase: 'error', msg: e.message })); return; }
+  if (m.type === 'lab') { btAbort = false; labRun(m).catch(e => post('bt', { phase: 'error', msg: e.message })); return; }
   if (m.type === 'btstop') { btAbort = true; return; }
   if (m.type === 'halt') { HALT = !!m.on; return; }
   if (m.type === 'start' && !booting) {
@@ -1297,6 +1301,48 @@ const BT_VARIANTS = [   // Breakout + Retest (live) und Testvarianten; Pullback-
   { key: 'core', name: 'Vergleich · alte Standard-Engine (bis 30.11.)', core: true }
 ];
 const BT_CORE = BT_VARIANTS.find(v => v.core);
+/* ===== STRATEGIE-LABOR (nur Backtest, keine Live-Signale) =====
+   Gleiche Daten, Kosten, Funding und Trade-Verwaltung wie der Backtest. Regeln vorab festgelegt, nicht auf die Daten optimiert. */
+const LAB_SYMS = ['BTCUSDT', 'ETHUSDT', 'XAUUSDT', 'XAGUSDT', 'SOLUSDT', 'XRPUSDT', 'BNBUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'AVAXUSDT', 'LTCUSDT'];
+const LAB_NO = { sc: 0, setup: null };
+function labPartial(q, P, dir) {   // B+R unverändert, nur Ausstieg: 50 % bei 1R (danach Stop auf Einstieg), 20 % am Struktur-TP2, 30 % am Struktur-TP3
+  if (!q || !q.setup || !q.plan) return q;
+  const d = q.plan.d, t = q.plan.tp; return Object.assign({}, q, { setup: q.setup + ' · Teilgewinn', plan: { d, sl: q.plan.sl, tp: [P + dir * d, t[1], t[2]], w: [0.5, 0.2, 0.3] } });
+}
+function labTrend(A, dir) {   // Trend-Pullback: 4H-Trend (EMA 20 > 50 > 200, ADX ≥ 20), 1H-Rücksetzer an die EMA 21 mit RSI-Abkühlung, Einstieg beim Wiederanlauf
+  const { a1, L1: L, P, A5, L5 } = A; if (!(A5 > 0) || L < 30 || L5 < 15) return LAB_NO;
+  const e20 = A.e20m[L5], e50 = A.e50b[L5], e200 = A.e200m[L5];
+  if (!(dir * (e20 - e50) > 0 && dir * (e50 - e200) > 0 && dir * (A.c5[L5] - e50) > 0 && A.D5.adx >= 20)) return LAB_NO;
+  const e21 = A.e21a, r = A.r14, k = a1[L], kp = a1[L - 1];
+  let touch = -1, ext = null, cool = false;
+  for (let i = L - 8; i <= L - 1; i++) { const x = a1[i], lo = dir > 0 ? x.l : x.h;
+    if (dir * (lo - e21[i]) <= 0) touch = i; if (ext == null || dir * (lo - ext) < 0) ext = lo; if (dir > 0 ? r[i] <= 45 : r[i] >= 55) cool = true; }
+  if (touch < 0 || !cool) return LAB_NO;
+  if (!(dir * (k.c - (dir > 0 ? kp.h : kp.l)) > 0 && dir * (k.c - A.e9a[L]) > 0 && dir * (r[L] - r[L - 1]) > 0)) return LAB_NO;
+  if (dir * (k.c - e21[L]) > A5) return LAB_NO;                              // nicht hinterherlaufen
+  let d = Math.max(dir * (P - ext) + 0.2 * A5, 0.4 * A5); if (!(d <= 2 * A5)) return LAB_NO;
+  d = Math.max(d, P * COST / CFG.maxCostR);
+  return { sc: 75, setup: 'Trend-Pullback', key: 'tp:' + a1[touch].t, f: null, x: { adx: Math.round(A.D5.adx) }, plan: { d, sl: P - dir * d, tp: [1, 2, 3].map(x => P + dir * x * d), w: [0.4, 0.3, 0.3] } };
+}
+function labRange(A, dir) {   // Mean-Reversion: nur ohne Trend (4H-ADX < 20, flache EMA 50), 1H-Schluss zurück ins Bollinger-Band nach RSI-Extrem, Ziel Bandmitte
+  const { a1, L1: L, P, A5, L5 } = A; if (!(A5 > 0) || L < 30 || L5 < 15) return LAB_NO;
+  if (!(A.D5.adx < 20) || Math.abs(A.e50b[L5] - A.e50b[L5 - 10]) > 0.5 * A5) return LAB_NO;
+  const b = boll(A.c1, 20, 2), k = a1[L], kp = a1[L - 1], band = dir > 0 ? b.lo : b.up, opp = dir > 0 ? b.up : b.lo;
+  if (band[L - 1] == null || !(dir * (kp.c - band[L - 1]) < 0 && dir * (k.c - band[L]) > 0)) return LAB_NO;
+  if (!(dir > 0 ? A.r14[L - 1] <= 30 : A.r14[L - 1] >= 70)) return LAB_NO;
+  const ext = dir > 0 ? Math.min(k.l, kp.l, a1[L - 2].l) : Math.max(k.h, kp.h, a1[L - 2].h);
+  let d = Math.max(dir * (P - ext) + 0.25 * A5, 0.4 * A5); if (!(d <= 1.5 * A5)) return LAB_NO;
+  d = Math.max(d, P * COST / CFG.maxCostR);
+  const mid = (b.up[L] + b.lo[L]) / 2, far = opp[L];
+  if (!(dir * (mid - P) >= 0.8 * d)) return LAB_NO;                         // Ziel Bandmitte muss mindestens 0,8 R bringen
+  return { sc: 75, setup: 'Mean-Reversion', key: 'mr:' + k.t, f: null, x: { adx: Math.round(A.D5.adx) }, plan: { d, sl: P - dir * d, tp: [mid, (mid + far) / 2, far], w: [0.5, 0.25, 0.25] } };
+}
+const LAB_VARIANTS = [
+  { key: 'br', name: 'Breakout + Retest (Live-Regeln)', fn: (A, dir, full) => full[dir] },
+  { key: 'brp', name: 'Breakout + Retest mit Teilgewinn (50 % bei 1R)', fn: (A, dir, full) => labPartial(full[dir], A.P, dir) },
+  { key: 'tpb', name: 'Trend-Pullback (1H-Einstieg im 4H-Trend)', fn: labTrend },
+  { key: 'mr', name: 'Mean-Reversion (nur Seitwärtsphasen)', fn: labRange }
+];
 let btAbort = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function btFetch(sym, start, end, prog) {   // Einstiegs-Zeitrahmen (1H) direkt laden
@@ -1354,7 +1400,8 @@ function btClose(t, px, T, why) {
   t.r = Math.round((r.f.net - fu) * 100) / 100; t.re = Math.round((r.e.net - fu) * 100) / 100; t.cost = r.f.cost; t.hold = Math.round((T - t.t) / 60000);   // Minuten; Ergebnis nach Funding
   return true;
 }
-async function btSymbol(sym, m1, startT, endT, prog, fr) {
+async function btSymbol(sym, m1, startT, endT, prog, fr, opt) {
+  const VS = opt && opt.vs || BT_VARIANTS, LAB = !!(opt && opt.lab);
   const m5 = btAgg(m1, TFS.m), m15 = btAgg(m1, TFS.t);   // m1 = 1H-Einstiegskerzen, m5 = 4H, m15 = Daily
   const X = { sym, c: {}, tr: [], liq: [], imb: 0, fund: 0, price: 0 };
   const done = [], open = {}, cool = {}, usedImp = {}, PB = new Map();   // PB: Lernmodul – jeder Pullback je Impuls (auch ohne Trade)
@@ -1389,20 +1436,20 @@ async function btSymbol(sym, m1, startT, endT, prog, fr) {
         f: q ? q.f : null, x: q ? q.x : null, mfe: 0, mae: 0, fr: fr || null };
     };
     // Standard-Engine (Bestätigung: 1 Kerze statt 2 Sekunden)
-    const cs = { 1: score(A, 1), '-1': score(A, -1) };
-    for (const dir of [1, -1]) { const q = cs[dir]; if (q.setup && q.sc >= CFG.threshold && q.sc >= cs[-dir].sc + CFG.dominance) { plan(BT_CORE, dir, q.sc, q.setup, undefined, q); break; } }
+    if (!LAB) { const cs = { 1: score(A, 1), '-1': score(A, -1) };
+    for (const dir of [1, -1]) { const q = cs[dir]; if (q.setup && q.sc >= CFG.threshold && q.sc >= cs[-dir].sc + CFG.dominance) { plan(BT_CORE, dir, q.sc, q.setup, undefined, q); break; } } }
     // Lernmodul: jeder Breakout mit gültiger Kerze (auch ohne Volumen, ohne Trade) – Merkmale beim ersten Erkennen, Ausgang danach
-    const full = { 1: brSetup(A, 1, BRV.full), '-1': brSetup(A, -1, BRV.full) }, learn = { 1: brSetup(A, 1, { vol: false, score: false }), '-1': brSetup(A, -1, { vol: false, score: false }) };
-    if (k.t >= startT) for (const dir of [1, -1]) {
+    const full = { 1: brSetup(A, 1, BRV.full), '-1': brSetup(A, -1, BRV.full) }, learn = LAB ? null : { 1: brSetup(A, 1, { vol: false, score: false }), '-1': brSetup(A, -1, { vol: false, score: false }) };
+    if (!LAB && k.t >= startT) for (const dir of [1, -1]) {
       const r = learn[dir], a = r.a; if (!a || !a.key || a.bx == null) continue;
       const id = dir + ':' + a.key; let e = PB.get(id);
       if (!e) { e = { dir, key: a.key, t: T, cls: a.cls, rvol: a.rvol, ext: r.x.ext, target: a.bx + dir * a.at, fail: a.far - dir * BR.tol * a.at, retest: false, conf: false, signal: false, depth: null, regime: btRegime(A), out: null }; PB.set(id, e); }
       if (!e.out) { if (a.zone) { e.retest = true; if (r.x.depth != null) e.depth = Math.max(e.depth || 0, r.x.depth); } if (a.conf) e.conf = true; if (full[dir].setup) e.signal = true; }
     }
     // Neue Strategie und Tests: je Variante eigene Position (alle Daten nur bis zur aktuellen Kerze)
-    for (const v of BT_VARIANTS) {
+    for (const v of VS) {
       if (v.core || open[v.key] || T < (cool[v.key] || 0)) continue;
-      const a2 = v.key === 'br' ? full : v.br ? { 1: brSetup(A, 1, v.br), '-1': brSetup(A, -1, v.br) } : { 1: pfSetup(A, 1, v.pf), '-1': pfSetup(A, -1, v.pf) };
+      const a2 = v.fn ? { 1: v.fn(A, 1, full), '-1': v.fn(A, -1, full) } : v.key === 'br' ? full : v.br ? { 1: brSetup(A, 1, v.br), '-1': brSetup(A, -1, v.br) } : { 1: pfSetup(A, 1, v.pf), '-1': pfSetup(A, -1, v.pf) };
       for (const dir of [1, -1]) { const q = a2[dir]; if (q.setup && q.sc >= a2[-dir].sc + CFG.dominance && !(usedImp[v.key] && usedImp[v.key].has(q.key))) { plan(v, dir, q.sc, q.setup, undefined, q); break; } }
     }
     if (i % 500 === 0) { prog(i / m1.length); await sleep(0); }
@@ -1503,6 +1550,36 @@ async function backtest(m) {
     st: t.st, res: t.res, r: rd2(t.r), mfe: rd2(t.mfe), mae: rd2(t.mae), hold: t.hold, hit: t.hit.map(h => !!h), f: t.f, x: t.x, seg: t.seg }));
   post('bt', { phase: 'done', res: out });
 }
+/* Strategie-Labor: alle Kandidaten über dieselben Märkte und Tage. Pro Strategie Trades pro Woche, Treffer, Erwartung, Drawdown, ungesehenes Testsegment. */
+function labSummary(all, v, days) {
+  const L = all.filter(t => t.v === v.key), by = f => { const g = {}; for (const t of L) { const k = f(t); (g[k] = g[k] || []).push(t); } const o = {}; for (const k in g) o[k] = btStats(g[k]); return o; };
+  const a = btStats(L), main = btStats(L.filter(t => SYMS.includes(t.sym))), wk = days / 7;
+  let eq = 0; const curve = L.filter(t => t.st === 'zu').sort((x, y) => x.ct - y.ct).map(t => [t.ct, eq += t.r]), step = Math.max(1, Math.ceil(curve.length / 300));
+  const LM = L.filter(t => SYMS.includes(t.sym));
+  return { key: v.key, name: v.name, all: a, perWeek: a.n / wk, main, mainPerWeek: main.n / wk, mainTest: btStats(LM.filter(t => t.seg === 'Test')), mainRobust: btRobust(LM), seg: by(t => t.seg), sym: by(t => t.sym), dir: by(t => t.dir > 0 ? 'Long' : 'Short'), regime: by(t => t.regime),
+    robust: btRobust(L), curve: curve.filter((x, i) => i % step === 0 || i === curve.length - 1) };
+}
+async function labRun(m) {
+  const days = Math.max(90, Math.min(730, +m.days || 730)), syms = (Array.isArray(m.syms) ? m.syms : LAB_SYMS).filter(s => LAB_SYMS.includes(s));
+  await syncTime();
+  const endT = Math.floor(now() / TFS.e) * TFS.e, startT = endT - days * 86400000, warm = 215 * 86400000;
+  const all = [], info = {};
+  for (let si = 0; si < syms.length; si++) {
+    const s = syms[si];
+    post('bt', { phase: 'load', sym: s, i: si, n: syms.length, p: 0 });
+    let m1;
+    try { m1 = await btFetch(s, startT - warm, endT, p => post('bt', { phase: 'load', sym: s, i: si, n: syms.length, p })); }
+    catch (e) { if (btAbort) throw e; info[s] = { bars: 0, note: 'nicht geladen: ' + e.message }; continue; }   // ein fehlender Markt stoppt das Labor nicht
+    if (m1.length < 24 * 260) { info[s] = { bars: m1.length, note: 'zu wenig Daten (Kontrakt zu jung?)' }; continue; }
+    post('bt', { phase: 'run', sym: s, i: si, n: syms.length, p: 0 });
+    let fr = []; try { fr = await btFunding(s, startT, endT); } catch (e) { fr = []; }
+    const r = await btSymbol(s, m1, startT, endT, p => post('bt', { phase: 'run', sym: s, i: si, n: syms.length, p }), fr, { vs: LAB_VARIANTS, lab: true });
+    info[s] = { bars: r.bars, gaps: r.gaps, from: m1[0].t, to: m1[m1.length - 1].t, funding: fr.length };
+    all.push(...r.trades);
+  }
+  post('bt', { phase: 'done', res: { lab: true, days, startT, endT, syms, main: SYMS.slice(), info, cfg: { fee: CFG.fee, slip: CFG.slip }, variants: LAB_VARIANTS.map(v => labSummary(all, v, days)) } });
+}
+
 </script>
 <script id="scanner" type="text/plain">
 /* ===================== ALTCOIN INTELLIGENCE SCANNER =====================
@@ -2353,6 +2430,41 @@ function refSync(L, list) {   // idempotent: nimmt neue Trades auf, verbucht Sch
 }
 function refOpenPnl(L, list) { let s = 0; for (const t of list) { const x = t && L.e[t.id]; if (x && x.pnl == null && t.st === 'aktiv' && t.d > 0 && t.entry > 0) { const u = isFinite(t.uR) && t.uR != null ? t.uR : t.px > 0 ? livePnl(t, null).r : 0; s += x.margin * 10 * u * t.d / t.entry; } } return s; }   // uR = Ergebnis bei Schliessen jetzt (aus Engine/Scanner, wie beim echten Konto)
 /* ===/REF-LEDGER=== */
+/* ===UPTIME=== Laufzeit: Herzschlag alle 30 s, solange die Seite rechnet. Pausiert Safari die Seite, bleibt der Herzschlag aus → Lücke. */
+const UPT_KEY = 'uptime', UPT_GAP = 90000, UPT_KEEP = 30 * 86400000;
+function uptBeat(U, t) {   // U = { s: [[von, bis], …] } – zusammenhängende Laufzeit-Abschnitte
+  if (!U || !Array.isArray(U.s)) U = { s: [] };
+  const L = U.s[U.s.length - 1];
+  if (L && t >= L[1] && t - L[1] <= UPT_GAP) L[1] = t;
+  else if (!L || t > L[1]) U.s.push([t, t]);
+  while (U.s.length && U.s[0][1] < t - UPT_KEEP) U.s.shift();
+  if (U.s.length > 3000) U.s.splice(0, U.s.length - 3000);
+  return U;
+}
+function uptStats(U, t, win) {   // Laufzeit im Fenster (Standard 7 Tage) ab Messbeginn, Lücken, längste und letzte Lücke
+  win = win || 7 * 86400000; const s = (U && U.s) || [], from = t - win;
+  let on = 0; for (const [a, b] of s) { const x = Math.max(a, from), y = Math.min(b, t); if (y > x) on += y - x; }
+  const first = s.length ? Math.max(s[0][0], from) : t, span = Math.max(0, t - first), gaps = [];
+  for (let i = 1; i < s.length; i++) { const a = s[i - 1][1], b = s[i][0]; if (b > from) gaps.push([Math.max(a, from), b]); }
+  const L = s[s.length - 1]; if (L && t - L[1] > UPT_GAP) gaps.push([Math.max(L[1], from), t]);   // läuft gerade nicht (nur beim Auswerten von aussen)
+  const longest = gaps.reduce((m, g) => g[1] - g[0] > (m ? m[1] - m[0] : -1) ? g : m, null);
+  return { on, span, pct: span > 0 ? Math.min(1, on / span) : 1, n: gaps.length, longest, last: gaps[gaps.length - 1] || null, since: s.length ? s[0][0] : null };
+}
+const uptFmt = ms => { const h = ms / 3600000; return h >= 48 ? (h / 24).toFixed(1).replace('.', ',') + ' Tage' : h >= 1 ? h.toFixed(1).replace('.', ',') + ' h' : Math.round(ms / 60000) + ' min'; };
+const uptWhen = t => new Date(t).toLocaleString('de-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+let UPT = uptBeat(store.get(UPT_KEY, null), Date.now());
+function uptTick() {
+  UPT = uptBeat(store.get(UPT_KEY, UPT), Date.now()); store.set(UPT_KEY, UPT);   // frisch lesen: zweiter Tab überschreibt nichts
+  const e = $('upt'); if (!e) return;
+  const q = uptStats(UPT, Date.now()), win = q.span >= 7 * 86400000 - 60000;
+  if (q.span < 5 * 60000) { e.className = 'upt'; e.textContent = 'Laufzeit wird gemessen seit ' + uptWhen(q.since || Date.now()) + ' – Anzeige nach 5 Minuten'; return; }
+  e.className = 'upt' + (q.pct < 0.8 ? ' lo' : '');
+  e.innerHTML = `Laufzeit ${win ? '7 Tage' : 'seit ' + uptWhen(q.since)}: <b>${uptFmt(q.on)} von ${uptFmt(q.span)} (${Math.round(q.pct * 100)} %)</b>` +
+    (q.n ? ` · ${q.n} ${q.n === 1 ? 'Unterbruch' : 'Unterbrüche'}, längster ${uptFmt(q.longest[1] - q.longest[0])} (${uptWhen(q.longest[0])})` : ' · ohne Unterbruch');
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') uptTick(); });
+uptTick(); setInterval(uptTick, 30000);
+/* ===/UPTIME=== */
 let REFL = refLoad(store, Date.now());
 function refAll() { const m = new Map(); for (const t of hist.concat(trades, self.__ALT || store.get('alt-trades', []))) if (t && t.id) m.set(t.id, t); return [...m.values()]; }
 function refTick() { const all = refAll(); if (refSync(REFL, all)) store.set(REFL_KEY, REFL); const b = refBal(REFL), op = refOpenPnl(REFL, all), eq = b + op;
@@ -2862,37 +2974,43 @@ const brain = (() => {
 /* ---------- Backtest-Fenster ---------- */
 (() => {
   const btn = $('btOpen'), pane = $('btp');
-  let wk = null, res = store.get('swing-bt', null), running = false, sel = 'br';
-  const COL = { br: '#22c55e', br1: '#7cc7ff', br2: '#f5c84c', br3: '#ff9f43', br4: '#b98cff', br5: '#2dd4bf', br6: '#f87171', pf7: '#f472b6', pf8: '#facc15', pf9: '#38bdf8', pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
+  let wk = null, res = store.get('swing-bt', null), lab = store.get('swing-lab', null), running = false, sel = 'br', lsel = 'br';
+  const mode = () => $('btMode') ? $('btMode').value : 'bt', nm = s => NAME[s] || String(s).replace(/USDT$/, '');
+  const COL = { brp: '#2dd4bf', tpb: '#f5c84c', mr: '#b98cff', br: '#22c55e', br1: '#7cc7ff', br2: '#f5c84c', br3: '#ff9f43', br4: '#b98cff', br5: '#2dd4bf', br6: '#f87171', pf7: '#f472b6', pf8: '#facc15', pf9: '#38bdf8', pf: '#22c55e', pf1: '#7cc7ff', pf2: '#f5c84c', pf3: '#ff9f43', pf4: '#ff6b9a', pf5: '#2ee6a6', pf6: '#b98cff', core: '#9fb0a8', fibA: '#7cc7ff', fibB: '#f5c84c', fibC: '#ff9f43', fibD: '#ff6b9a', fibE: '#2ee6a6', fibF: '#b98cff', fibG: '#5ad1e6', fib: '#ffffff' };
   const pct = x => Math.round(x * 100) + ' %', sg = x => (x > 0 ? '+' : '') + x.toFixed(2);
   const pf = x => x >= 99 ? '∞' : x.toFixed(2);
   pane.innerHTML = `<div class="btin">
     <div class="bth"><h2>Backtest · historische Binance-Futures-Daten</h2><button class="snd" id="btClose">Schliessen</button></div>
     <div class="btc">
+      <label>Art <select id="btMode"><option value="bt">Backtest Swing Bot</option><option value="lab">Strategie-Labor · 12 Märkte</option></select></label>
       <label>Zeitraum <select id="btDays"><option value="180">180 Tage</option><option value="365" selected>365 Tage</option><option value="730">730 Tage</option></select></label>
       <span class="btsyms">${SYMS.map(s => `<label><input type="checkbox" value="${s}" checked> ${NAME[s]}</label>`).join('')}</span>
       <button class="snd go" id="btGo">Backtest starten</button>
     </div>
-    <p class="note">Läuft auf deinem Gerät und lädt die Kerzen direkt von Binance (1H-Kerzen, 365 Tage × 4 Assets ≈ 1 Minute). Für den Daily-EMA 200 braucht jedes Asset ~215 Tage Vorlauf. Gold und Silber gibt es auf Binance erst seit Januar 2026, darum werden sie nur für die letzten Monate getestet. Der Live-Bot läuft dabei normal weiter.</p>
+    <p class="note" id="labNote" hidden>Strategie-Labor: vier Strategien über dieselben 12 Märkte (BTC, ETH, Gold, Silber, SOL, XRP, BNB, DOGE, ADA, LINK, AVAX, LTC), gleiche Gebühren, Slippage und Funding. Nur Test, keine Live-Signale. 730 Tage dauern auf dem iPhone etwa 5–15 Minuten – Seite dabei offen lassen.</p>
+    <p class="note" id="btNote">Läuft auf deinem Gerät und lädt die Kerzen direkt von Binance (1H-Kerzen, 365 Tage × 4 Assets ≈ 1 Minute). Für den Daily-EMA 200 braucht jedes Asset ~215 Tage Vorlauf. Gold und Silber gibt es auf Binance erst seit Januar 2026, darum werden sie nur für die letzten Monate getestet. Der Live-Bot läuft dabei normal weiter.</p>
     <div id="btProg"></div><div id="btOut"></div></div>`;
-  btn.addEventListener('click', () => { pane.hidden = false; document.body.style.overflow = 'hidden'; if (res && !running) render(); });
+  const show = () => { const L = mode() === 'lab'; pane.querySelector('.btsyms').style.display = L ? 'none' : ''; $('btNote').hidden = L; $('labNote').hidden = !L; if (!running) { $('btOut').innerHTML = ''; if (L) { if (lab) renderLab(); } else if (res) render(); } };
+  $('btMode').addEventListener('change', () => { if (mode() === 'lab') $('btDays').value = '730'; show(); });
+  btn.addEventListener('click', () => { pane.hidden = false; document.body.style.overflow = 'hidden'; show(); });
   $('btClose').addEventListener('click', () => { pane.hidden = true; document.body.style.overflow = ''; });
   $('btGo').addEventListener('click', () => running ? stop() : start());
   function stop() { if (wk) { wk.terminate(); wk = null; } running = false; $('btGo').textContent = 'Backtest starten'; $('btProg').innerHTML = '<p class="note">Abgebrochen.</p>'; }
   function start() {
-    const syms = [...pane.querySelectorAll('.btsyms input:checked')].map(i => i.value);
-    if (!syms.length) { $('btProg').innerHTML = '<p class="warn">Mindestens ein Asset auswählen.</p>'; return; }
+    const L = mode() === 'lab', syms = [...pane.querySelectorAll('.btsyms input:checked')].map(i => i.value);
+    if (!L && !syms.length) { $('btProg').innerHTML = '<p class="warn">Mindestens ein Asset auswählen.</p>'; return; }
     wk = new Worker(URL.createObjectURL(new Blob([$('engine').textContent], { type: 'text/javascript' })));
     running = true; $('btGo').textContent = 'Abbrechen'; $('btOut').innerHTML = '';
     wk.onmessage = e => {
       const m = e.data; if (m.type !== 'bt') return;
       if (m.phase === 'load' || m.phase === 'run') {
         const tot = ((m.i + (m.phase === 'run' ? 0.5 + m.p * 0.5 : m.p * 0.5)) / m.n) * 100;
-        $('btProg').innerHTML = `<div class="pbar"><u style="width:${tot.toFixed(1)}%"></u></div><p class="note">${m.phase === 'load' ? 'Lade Kerzen' : 'Rechne'} · ${NAME[m.sym]} · ${Math.round(m.p * 100)} % · gesamt ${Math.round(tot)} %</p>`;
+        $('btProg').innerHTML = `<div class="pbar"><u style="width:${tot.toFixed(1)}%"></u></div><p class="note">${m.phase === 'load' ? 'Lade Kerzen' : 'Rechne'} · ${esc(nm(m.sym))} (${m.i + 1}/${m.n}) · ${Math.round(m.p * 100)} % · gesamt ${Math.round(tot)} %</p>`;
       } else if (m.phase === 'error') { $('btProg').innerHTML = `<p class="warn">Fehler: ${esc(m.msg)}. Internet/Binance-Verbindung prüfen und erneut starten.</p>`; running = false; $('btGo').textContent = 'Backtest starten'; wk.terminate(); wk = null; }
-      else if (m.phase === 'done') { res = m.res; store.set('swing-bt', res); running = false; $('btGo').textContent = 'Backtest starten'; $('btProg').innerHTML = ''; wk.terminate(); wk = null; render(); }
+      else if (m.phase === 'done') { running = false; $('btGo').textContent = 'Backtest starten'; $('btProg').innerHTML = ''; wk.terminate(); wk = null;
+        if (m.res && m.res.lab) { lab = m.res; store.set('swing-lab', lab); if (mode() === 'lab') renderLab(); } else { res = m.res; store.set('swing-bt', res); if (mode() !== 'lab') render(); } }
     };
-    wk.postMessage({ type: 'bt', days: +$('btDays').value, syms });
+    wk.postMessage(L ? { type: 'lab', days: +$('btDays').value } : { type: 'bt', days: +$('btDays').value, syms });
   }
   function verdict(v) {
     const t = v.seg.Test, rb = v.robust;
@@ -2903,8 +3021,8 @@ const brain = (() => {
   }
   const row = (lab, a) => `<tr><td>${lab}</td><td>${a.n}</td><td>${a.miss}</td><td>${a.n ? pct(a.wr) : '–'}</td><td class="${a.exp > 0 ? 'pos' : a.exp < 0 ? 'neg' : ''}">${a.n ? sg(a.exp) + ' R' : '–'}</td><td>${a.n ? pf(a.pf) : '–'}</td><td>${a.n ? sg(a.sum) + ' R' : '–'}</td><td>${a.n ? a.dd.toFixed(1) + ' R' : '–'}</td><td>${a.n ? a.streak : '–'}</td><td>${a.n ? (a.hold >= 2880 ? (a.hold / 1440).toFixed(1) + ' Tage' : a.hold >= 120 ? (a.hold / 60).toFixed(1) + ' h' : Math.round(a.hold) + ' min') : '–'}</td><td>${a.n > 1 ? a.t.toFixed(2) : '–'}</td></tr>`;
   const HEAD = '<tr><th>Gruppe</th><th>Trades</th><th>Verpasst</th><th>Treffer</th><th>Erwartung</th><th>PF</th><th>Total</th><th>Max. DD</th><th>Verlustserie</th><th>Ø Haltedauer</th><th>t-Wert</th></tr>';
-  function curve() {
-    const vs = res.variants.filter(v => v.curve.length > 1);
+  function curve(R) {
+    const vs = (R || res).variants.filter(v => v.curve.length > 1);
     if (!vs.length) return '<p class="note">Zu wenig Trades für eine Kapitalkurve.</p>';
     const xs = vs.flatMap(v => v.curve.map(p => p[0])), ys = vs.flatMap(v => v.curve.map(p => p[1])).concat([0]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 900, H = 260, pad = 36;
@@ -2931,6 +3049,58 @@ const brain = (() => {
     return `<h3>Lernmodul: jeder Pullback im Trend – auch ohne Trade</h3>
       <div class="scroll"><table class="st">${H2}${P.order.filter(k => P.zone[k]).map(k => r(k, P.zone[k])).join('')}${r('Alle', P.all)}${Object.entries(P.dir).map(([k, x]) => r(k, x)).join('')}${Object.entries(P.regime || {}).map(([k, x]) => r('Marktphase ' + k, x)).join('')}</table></div>
       <p class="note">«Fortsetzung» = der Kurs macht nach dem Pullback ein neues Hoch (Short: neues Tief), bevor der Impulsstart bricht. Zone = Pullback-Tiefe bei der ersten Bestätigung, ohne Bestätigung die tiefste Stelle. Gezählt wird ein Pullback pro Impuls, nur im gültigen Trend (4H-EMAs und Struktur). Die Quote sagt, wie oft der Trend weiterlief – nicht, ob ein Trade mit Stop und Zielen Gewinn gebracht hätte.</p>`;
+  }
+  /* Strategie-Labor: Häufigkeit × Erwartung. Massstab ist B+R heute (4 Märkte). */
+  const rpw = (st, w) => st && st.n ? st.exp * w : 0;
+  function labVerdict(v, base) {
+    const t = v.seg.Test, rb = v.robust, my = rpw(v.all, v.perWeek), b0 = base ? rpw(base.main, base.mainPerWeek) : 0;
+    if (!t || t.n < 30) return ['mid', 'zu wenig Trades im Testteil (' + (t ? t.n : 0) + ') – keine Aussage'];
+    if (t.exp > 0 && v.all.exp > 0 && rb && rb.pNeg < 0.1 && my > b0) return ['ok', 'besser als heute und auch im ungesehenen Testteil positiv → Kandidat für Papier-Trades'];
+    if (t.exp > 0 && v.all.exp > 0) return ['mid', 'positiv, aber ' + (rb && rb.pNeg >= 0.1 ? 'statistisch nicht abgesichert (' + pct(rb.pNeg) + ' Risiko Erwartung ≤ 0)' : 'nicht mehr R pro Woche als heute')];
+    return ['bad', 'kein Vorteil nach Kosten' + (t.exp <= 0 ? ' (Testteil ' + sg(t.exp) + ' R)' : '')];
+  }
+  const LHEAD = '<tr><th>Strategie</th><th>Märkte</th><th>Trades / Woche</th><th>Treffer</th><th>Erwartung</th><th>R pro Woche</th><th>Max. DD</th><th>Verlustserie</th><th>Test: Trades</th><th>Test: Erwartung</th><th>Risiko Erw. ≤ 0</th><th>Urteil</th></tr>';
+  const lrow = (name, mk, st, w, t, rb, vd) => `<tr><td>${name}</td><td>${mk}</td><td><b>${w.toFixed(1)}</b></td><td>${st.n ? pct(st.wr) : '–'}</td><td class="${st.exp > 0 ? 'pos' : st.exp < 0 ? 'neg' : ''}">${st.n ? sg(st.exp) + ' R' : '–'}</td><td class="${rpw(st, w) > 0 ? 'pos' : rpw(st, w) < 0 ? 'neg' : ''}">${st.n ? sg(rpw(st, w)) + ' R' : '–'}</td><td>${st.n ? st.dd.toFixed(1) + ' R' : '–'}</td><td>${st.n ? st.streak : '–'}</td><td>${t ? t.n : 0}</td><td class="${t && t.exp > 0 ? 'pos' : t && t.exp < 0 ? 'neg' : ''}">${t && t.n ? sg(t.exp) + ' R' : '–'}</td><td>${rb ? pct(rb.pNeg) : '–'}</td><td class="vd ${vd[0]}">${esc(vd[1])}</td></tr>`;
+  function renderLab() {
+    if (!lab) return;
+    const base = lab.variants.find(v => v.key === 'br'), v = lab.variants.find(x => x.key === lsel) || base, rb = v.robust;
+    const grp = (title, o, order) => { const ks = order || Object.keys(o); const rows = ks.filter(k => o[k]).map(k => row(k, o[k])).join(''); return rows ? `<h3>${title}</h3><div class="scroll"><table class="st">${HEAD}${rows}</table></div>` : ''; };
+    const bt = base && base.mainTest, bvd = !bt || bt.n < 30 ? ['mid', 'Massstab (zu wenig Trades im Testteil für ein Urteil)'] : ['mid', 'Massstab: so läuft der Swing Bot heute'];
+    const rows = (base ? lrow('Breakout + Retest · heute', '4', base.main, base.mainPerWeek, bt, base.mainRobust, bvd) : '') +
+      lab.variants.map(x => lrow(`<button class="lnk${x.key === lsel ? ' on' : ''}" data-k="${x.key}"><i class="sw" style="background:${COL[x.key] || '#888'}"></i>${esc(x.name)}</button>`, lab.syms.filter(s => lab.info[s] && !lab.info[s].note).length, x.all, x.perWeek, x.seg.Test, x.robust, labVerdict(x, base))).join('');
+    const best = lab.variants.filter(x => labVerdict(x, base)[0] === 'ok').sort((a, b) => rpw(b.all, b.perWeek) - rpw(a.all, a.perWeek))[0];
+    $('btOut').innerHTML = `
+      <p class="note">Strategie-Labor · ${new Date(lab.startT).toLocaleDateString('de-CH')} – ${new Date(lab.endT).toLocaleDateString('de-CH')} (${lab.days} Tage) · ${lab.syms.map(s => esc(nm(s)) + (lab.info[s] && lab.info[s].note ? ' (' + esc(lab.info[s].note) + ')' : '')).join(' · ')}</p>
+      <div class="btv ${best ? 'ok' : lab.variants.some(x => x.all.n) ? 'mid' : 'bad'}"><b>Ergebnis:</b> ${!lab.variants.some(x => x.all.n) ? 'Keine Kerzen geladen oder keine Trades – Internet/Binance-Verbindung prüfen und neu starten.' : best ? `«${esc(best.name)}» bringt ${best.perWeek.toFixed(1)} Trades pro Woche und ${sg(rpw(best.all, best.perWeek))} R pro Woche (heute ${base ? sg(rpw(base.main, base.mainPerWeek)) : '–'} R) und hält im ungesehenen Testteil. Kandidat für die Papier-Phase – live geht nichts automatisch.` : 'Keine Strategie ist klar besser als heute und zugleich im ungesehenen Testteil abgesichert. Nichts umstellen.'}</div>
+      <h3>Vergleich · netto nach Gebühren, Slippage und Funding, in R</h3>
+      <div class="scroll"><table class="st">${LHEAD}${rows}</table></div>
+      <p class="note">So liest du die Tabelle: <b>R pro Woche</b> = Erwartung × Trades pro Woche – das ist der Gewinn, der zählt. 1 R = der Betrag, den ein Trade bis zum Stop riskiert. Eine hohe Trefferquote allein sagt nichts: kleine Gewinne mit seltenen grossen Verlusten können trotzdem Geld verlieren. Testteil = die letzten 20 % der Zeit, die beim Festlegen der Regeln niemand gesehen hat. Trades pro Woche gelten für Betrieb rund um die Uhr.</p>
+      <h3>Kapitalkurve (kumuliert, R)</h3>${curve(lab)}
+      <h3>Details: ${esc(v.name)} <span class="note">(Strategie in der Tabelle anklicken)</span></h3>
+      ${rb ? `<div class="kpi"><span>Erwartung 90 %-Bereich <b>${sg(rb.expLo)} bis ${sg(rb.expHi)} R</b></span><span>Monte Carlo Drawdown 95 % <b>${rb.dd95.toFixed(1)} R</b></span><span>Längste Verlustserie 95 % <b>${rb.streak95}</b></span></div>` : ''}
+      ${grp('Training / Validierung / Test (60 / 20 / 20 %)', v.seg, ['Training', 'Validierung', 'Test'])}
+      ${grp('Nach Markt', Object.fromEntries(Object.entries(v.sym).map(([k, x]) => [nm(k), x])))}
+      ${grp('Long / Short', v.dir, ['Long', 'Short'])}
+      ${grp('Nach Marktphase (Daily EMA 200)', v.regime, ['Aufwärtstrend', 'Seitwärts', 'Abwärtstrend'])}
+      <div class="btact"><button class="snd" id="labCopy">Ergebnis kopieren</button><span id="labCopied" class="note"></span></div>
+      <details><summary>Regeln der Strategien</summary><ul class="note">
+        <li><b>Breakout + Retest (Live-Regeln):</b> genau die Live-Regeln, nur auf 12 statt 4 Märkten. Ziele aus der Marktstruktur (Gegenzonen, 4H/1D-Swings, Fib-Extensions), CRV bis TP1 netto mindestens 1:2, Anteile 30/30/40 %.</li>
+        <li><b>Breakout + Retest mit Teilgewinn:</b> gleiche Einstiege und Stops, aber 50 % bei 1R schliessen und Stop auf Einstieg, Rest an den Struktur-Zielen TP2 (20 %) und TP3 (30 %).</li>
+        <li><b>Trend-Pullback:</b> 4H-Trend (EMA 20 über 50 über 200, Schluss über EMA 50, ADX ≥ 20). In den letzten 8 Stunden berührt der Kurs die 1H-EMA 21 und der RSI kühlt auf ≤ 45 ab. Einstieg, wenn die 1H-Kerze über dem Vorkerzen-Hoch und der EMA 9 schliesst und der RSI wieder steigt. Stop hinter dem Rücksetzer + 0,2 ATR (max. 2 ATR), Ziele 1R/2R/3R (40/30/30 %). Short spiegelbildlich.</li>
+        <li><b>Mean-Reversion:</b> nur ohne Trend (4H-ADX < 20, flache EMA 50). Eine 1H-Kerze schliesst unter dem Bollinger-Band (20, 2) mit RSI ≤ 30, die nächste schliesst wieder darin. Ziel 1 = Bandmitte (mindestens 0,8 R, sonst kein Trade), Ziel 2 halbe Strecke, Ziel 3 Gegenband (50/25/25 %). Stop hinter dem Tief + 0,25 ATR (max. 1,5 ATR).</li>
+        <li>Für alle: Ziel 1 erreicht → Stop auf Einstieg + Kosten. Einstieg zur nächsten 1H-Eröffnung + ${(lab.cfg.slip * 100).toFixed(2)} % Slippage, Gebühr ${(lab.cfg.fee * 100).toFixed(2)} % je Seite, Funding abgezogen, Stop und Ziel in derselben Kerze = Stop. Max. 1 offener Trade je Markt und Strategie, 8 h Pause nach einem Trade.</li>
+        <li>Die Regeln wurden vorab festgelegt und nicht an diese Daten angepasst. Gold und Silber gibt es erst seit Januar 2026, darum zählen sie nur im letzten Teil.</li></ul></details>`;
+    $('btOut').querySelectorAll('button.lnk').forEach(b => b.addEventListener('click', () => { lsel = b.dataset.k; renderLab(); }));
+    $('labCopy').addEventListener('click', () => {
+      const f = (n, mk, st, w, t, rb) => [n, mk, w.toFixed(2), st.n, st.n ? pct(st.wr) : '–', st.n ? sg(st.exp) : '–', st.n ? sg(rpw(st, w)) : '–', st.n ? st.dd.toFixed(1) : '–', st.streak, t ? t.n : 0, t && t.n ? sg(t.exp) : '–', rb ? pct(rb.pNeg) : '–'].join(' | ');
+      const lines = [`Strategie-Labor ${new Date(lab.startT).toLocaleDateString('de-CH')}–${new Date(lab.endT).toLocaleDateString('de-CH')} (${lab.days} Tage), ${lab.syms.map(s => nm(s) + (lab.info[s] && lab.info[s].note ? ' [' + lab.info[s].note + ']' : '')).join(', ')}`,
+        'Strategie | Märkte | Trades/Woche | Trades | Treffer | Erwartung R | R/Woche | Max DD R | Verlustserie | Test Trades | Test Erwartung | Risiko Erw<=0']
+        .concat(base ? [f('B+R heute (4 Märkte)', 4, base.main, base.mainPerWeek, base.mainTest, base.mainRobust)] : [])
+        .concat(lab.variants.map(x => f(x.name, 12, x.all, x.perWeek, x.seg.Test, x.robust) + ' | ' + labVerdict(x, base)[1]))
+        .concat(lab.variants.map(x => '', '').slice(0, 1), lab.variants.map(x => x.name + ' je Markt: ' + Object.entries(x.sym).map(([k, s]) => `${nm(k)} ${s.n} ${sg(s.exp)}`).join(' · ')))
+        .concat(lab.variants.map(x => x.name + ' je Phase: ' + Object.entries(x.regime).map(([k, s]) => `${k} ${s.n} ${sg(s.exp)}`).join(' · ') + ' | Long ' + (x.dir.Long ? x.dir.Long.n + ' ' + sg(x.dir.Long.exp) : '–') + ' · Short ' + (x.dir.Short ? x.dir.Short.n + ' ' + sg(x.dir.Short.exp) : '–')));
+      navigator.clipboard.writeText(lines.join('\n')).then(() => { $('labCopied').textContent = 'Kopiert – du kannst es mir in den Chat einfügen.'; }, () => { $('labCopied').textContent = 'Kopieren nicht erlaubt – bitte Screenshot schicken.'; });
+    });
   }
   function render() {
     if (!res) return;

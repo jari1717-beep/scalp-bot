@@ -2,6 +2,9 @@
 // Nur lesen, ohne Anmeldung, eine Seite nach der anderen. Bei einer Sperre wird abgebrochen, nicht umgangen.
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
+import vm from 'node:vm';
+for (const f of ['engine', 'fit', 'pick']) vm.runInThisContext(fs.readFileSync(new URL(`../${f}.js`, import.meta.url), 'utf8'));
+const { ENG: E, FIT, PICK } = globalThis;
 const B = 'https://www.swisslos.ch/de/sporttip/sportwetten/', MAP = 'https://api.ch.admiral.at/api/sports/integration/sitemap/sitemap-ch-sl.xml';
 const OUT = process.argv[2] || 'feed.json', DAYS = 9, now = Date.now(), log = [];
 const NAME = { 'england/premier-league': 'Premier League', 'england/championship': 'Championship', 'italien/serie-a': 'Serie A', 'deutschland/bundesliga': 'Bundesliga', 'spanien/laliga': 'LaLiga', 'frankreich/ligue-1': 'Ligue 1', 'schweiz/super-league': 'Super League' };
@@ -37,8 +40,16 @@ function read(days) { // läuft in der Seite
     if (okH && g2.length === 3 && g2.every(Boolean) && [.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5].includes(g2[1])) q['ou' + g2[1]] = { O: g2[0], U: g2[2] };
     if (okH && g3.length === 3 && g3.every(Boolean)) q.t1 = { 1: g3[0], 0: g3[1], 2: g3[2] };
     for (const k in q) { const s = Object.values(q[k]).reduce((x, y) => x + 1 / y, 0); if (s < 1 || s > 1.16) delete q[k] }
-    if (q['1x2']) out.push({ h: T[0].trim(), a: T[1].trim(), t: new Date(ms).toISOString(), q }) }
+    if (q['1x2']) out.push({ u: a.href, h: T[0].trim(), a: T[1].trim(), t: new Date(ms).toISOString(), q }) }
   return { spiele: out, n: seen.size, title: document.title, okH, heads: heads.join('|').slice(0, 120) } }
+
+// Detailseite: alle Wettarten aufklappen und lesen, deren Name im Rechenkern bekannt ist. Quoten werden nie angeklickt.
+const MK = E.M.filter(m => !/^(h[12]-)?(ah|ao|cs|h2)/.test(m.id)).map(m => ({ id: m.id, n: m.name, s: m.sel.map(s => [s.k, s.l]) }));
+const norm2 = `const N = s => s.replace(/[–−]/g, '-').replace(/(\\d),(\\d)/g, '$1.$2').replace(/[^\\wÀ-ÿ.:/()+?!, &-]/g, ' ').replace(/\\s+/g, ' ').trim().toLowerCase(); const LINE = { 'over/under tore': 'ou', '1. halbzeit - over/under tore': 'h1-ou', '2. halbzeit - over/under tore': 'h2-ou', 'handicap': 'hc', '1. halbzeit - handicap': 'h1-hc', '2. halbzeit - handicap': 'h2-hc', 'team 1 - over/under tore': 'to1-', 'team 2 - over/under tore': 'to2-' };`;
+const openAll = `(MK => { ${norm2} const K = new Set([...MK.map(m => N(m.n)), ...Object.keys(LINE)]); let n = 0; for (const b of document.querySelectorAll('main button')) { if (!K.has(N(b.textContent || ''))) continue; const box = b.parentElement; if (b.getAttribute('aria-expanded') === 'true' || /\\d\\.\\d\\d/.test((box && box.children.length <= 3 ? box.innerText : '').replace(b.innerText, ''))) continue; b.click(); n++ } return n })`;
+const readAll = `(MK => { ${norm2} const by = new Map(MK.map(m => [N(m.n), m])), q = {}, un = []; for (const b of document.querySelectorAll('main button')) { const name = N(b.textContent || ''), m = by.get(name), L = LINE[name]; if (!m && !L) continue; const box = b.parentElement, T = (box.innerText || '').split(/\\n+/).map(s => s.trim()).filter(Boolean).slice(1), od = s => /^\\d+\\.\\d+$/.test(s || '') ? +s : null;
+  if (L) { let line = null; for (let i = 0; i < T.length; i++) { if (/^\\d+\\.5$/.test(T[i]) && /^Over/.test(T[i + 1] || '')) line = T[i]; const h = T[i].match(/^(\\d+):(\\d+)$/); if (h) line = String(h[1] - h[2]); if (line === null) continue; const v = od(T[i + 1]); if (!v) continue; const k = /^Over/.test(T[i]) ? 'O' : /^Under/.test(T[i]) ? 'U' : /^[1X2]$/.test(T[i]) ? T[i] : null; if (k) (q[L + line] ??= {})[k] = v } continue }
+  let hit = 0; for (let i = 0; i < T.length - 1; i++) { const v = od(T[i + 1]); if (!v) continue; const l = N(T[i]), s = m.s.find(s => N(s[1]) === l || s[0].toLowerCase() === l); if (s) { (q[m.id] ??= {})[s[0]] = v; hit++ } } if (!hit) un.push(name + ' :: ' + T.slice(0, 6).join('|')) } return { q, un } })`;
 
 const feed = { angebot: { stand: new Date().toISOString(), sport: [] } }; let ok = true;
 const prev = process.env.PREV && fs.existsSync(process.env.PREV) ? JSON.parse(fs.readFileSync(process.env.PREV, 'utf8')) : {};
@@ -58,11 +69,28 @@ for (const slug of leagues) { const id = 'liga_' + slug.replace(/\W+/g, '-'); le
     try { const e = await results(slug, [...new Set(r.spiele.flatMap(m => [m.h, m.a]))]); if (e) { feed['res_' + slug.replace(/\W+/g, '-')] = { liga: name, voll: true, rows: e.rows }; if (e.miss.length) teamsMiss.push(name + ': ' + e.miss.join(', ')) } } catch (e) { log.push('Resultate fehlen: ' + name); console.log(String(e)); const o = prev['res_' + slug.replace(/\W+/g, '-')]; if (o) feed['res_' + slug.replace(/\W+/g, '-')] = o }
   } catch (e) { fail++; console.log(slug, String(e).slice(0, 200)); if (prev[id]) feed[id] = prev[id] }
 }
+// Einzelspiele der nächsten 36 Stunden mit allen Wettarten, höchstens 60
+const soon = Object.values(feed).filter(f => f.spiele).flatMap(f => f.spiele).filter(m => Date.parse(m.t) - Date.now() < 36 * 36e5).sort((a, b) => a.t < b.t ? -1 : 1).slice(0, 60); let det = 0; const unk = {};
+if (ok) for (const m of soon) { try { const r = await pg.goto(m.u, { waitUntil: 'domcontentloaded', timeout: 30000 }); if ([401, 403, 429].includes(r?.status())) { log.push('Einzelspiele wurden abgelehnt.'); break }
+    await pg.waitForFunction(() => /Endergebnis[\s\S]*\d\.\d\d/.test(document.querySelector('main')?.innerText || ''), null, { timeout: 15000 }); await pg.waitForTimeout(500);
+    const n = await pg.evaluate(`${openAll}(${JSON.stringify(MK)})`); await pg.waitForTimeout(700); const d = await pg.evaluate(`${readAll}(${JSON.stringify(MK)})`);
+    for (const i in d.q) { const e = E.by[i], v = e && e.sel.map(s => d.q[i][s.k]); if (!e || v.some(x => !x)) { if (e && !['cs', 'mg', 'sv'].includes(i)) continue; if (!e) continue } const s = v.reduce((a, x) => a + 1 / x, 0), one = /dc$/.test(i) ? 2 : 1; if (/mg$|cs$|^db|^do|^dh|^tm|2up/.test(i) || (s >= one * .99 && s <= one * 1.35)) m.q[i] = d.q[i] }
+    if (Object.keys(d.q).length > 4) { det++; m.d = 1 } for (const u of d.un) unk[u.split(' :: ')[0]] ??= u; if (det < 3) console.log('Detail', m.h, '-', m.a, 'geklickt', n, 'Wettarten', Object.keys(m.q).length, JSON.stringify(m.q.dc), JSON.stringify(m.q['ou1.5'])) } catch (e) { console.log('Detail fehlt', m.h, '-', m.a, String(e).slice(0, 120)) } }
+console.log('Einzelspiele gelesen', det, 'von', soon.length, '| nicht zugeordnet:', Object.values(unk).slice(0, 25).join(' ## '));
 await br.close();
 if (!good) { ok = false; for (const k in prev) if (k.startsWith('liga_') || k.startsWith('res_')) feed[k] ??= prev[k] }
 const nice = s => s.split('-').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' '), sp = {};
 for (const p of paths) { const a = p.split('/'); if (a[0] === 'fussball') continue; sp[a[0]] ??= []; if (a.length === 3 && !skip.test(p)) sp[a[0]].push({ n: nice(a[2]), l: nice(a[1]), z: null, u: B + p }) }
 feed.angebot.sport = [{ n: 'Fussball', z: null, u: B + 'fussball', b: dir }, ...Object.entries(sp).sort((a, b) => ['eishockey', 'tennis'].includes(b[0]) - ['eishockey', 'tennis'].includes(a[0])).map(([k, b]) => ({ n: nice(k), z: null, u: B + k, b }))];
+// Tipp pro Spiel festhalten (einmal, höchstens 24 Stunden vor Anpfiff) und nach dem Spiel auswerten
+const A = Array.isArray(prev.archiv?.tipps) ? prev.archiv.tipps : [], P = {}, rowsOf = l => Object.values(feed).find(f => f.rows && f.liga === l)?.rows;
+for (const f of Object.values(feed).filter(f => f.spiele)) { const X = rowsOf(f.liga); P[f.liga] = X?.length >= 60 ? FIT(X, Date.now()) : null;
+  for (const m of f.spiele) { const h = (Date.parse(m.t) - Date.now()) / 36e5; if (h <= 0 || h > 24 || Date.now() - Date.parse(f.stand) > 2 * 36e5) continue; const id = m.t.slice(0, 10) + '|' + m.h + '|' + m.a; if (A.some(a => a.id === id)) continue; const z = PICK.pick(m, P[f.liga], X); if (z) A.push({ id, liga: f.liga, h: m.h, a: m.a, t: m.t, am: new Date().toISOString(), i: z.i, k: z.k, o: z.o, p: +z.p.toFixed(4), mo: z.mo ? 1 : 0, c: z.c.filter(c => c[1]).length, cn: z.c.length }) } }
+const csvRows = {}; for (const slug in CSV) { const l = NAME[slug] || dir.find(d => d.u.endsWith('/' + slug))?.n; if (l) csvRows[l] = slug }
+for (const l of new Set(A.filter(a => !a.r && Date.parse(a.t) < Date.now() - 3 * 36e5).map(a => a.liga))) { let X = rowsOf(l); const op = A.filter(a => a.liga === l && !a.r); if (!X && csvRows[l]) X = await results(csvRows[l], [...new Set(op.flatMap(a => [a.h, a.a]))]).then(e => e?.rows).catch(() => null); if (!X) continue;
+  for (const a of op) { const r = X.find(r => r[1] === a.h && r[2] === a.a && Math.abs(Date.parse(r[0]) - Date.parse(a.t)) < 2 * 864e5); if (r) { a.r = [r[3], r[4]]; a.ok = PICK.hit(a.i, a.k, r[3], r[4]) ? 1 : 0 } } }
+feed.archiv = { stand: new Date().toISOString(), tipps: A.slice(-3000) };
+for (const f of Object.values(feed)) for (const m of f.spiele || []) delete m.u;
 const n = Object.values(feed).filter(f => f.spiele).reduce((s, f) => s + f.spiele.length, 0), nl = Object.values(feed).filter(f => f.spiele).length;
 feed.bericht = { stand: new Date().toISOString(), ok, text: `${n} Spiele aus ${nl} Ligen in den nächsten ${DAYS} Tagen gelesen.${fail ? ` ${fail} Ligen nicht lesbar.` : ''}${log.length ? ' ' + log.join(' ') : ''}${teamsMiss.length ? '\nOhne Modell, weil der Teamname nicht zugeordnet ist: ' + teamsMiss.join('; ') + '.' : ''}` };
 fs.writeFileSync(OUT, JSON.stringify(feed)); console.log(feed.bericht.text);

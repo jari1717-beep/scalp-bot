@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Wettradar Fussball</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a12);--ink:light-dark(#10211a,#eef5ef);--mut:light-dark(#4d6158,#a5b9ad);--line:light-dark(#d5dfd8,#2a4133);--card:light-dark(#f2f6f2,#14281c);--grass:light-dark(#0b6b3a,#0a4a2a);--yel:#ffd21f;--pos:light-dark(#0b6b3a,#6fd99a);--red:light-dark(#b3261e,#ff9a90)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:12px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.08;margin:0}h1{font-size:34px}h2{font-size:27px}h3{font-size:20px}p{margin:0 0 10px}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.w{max-width:820px;margin:auto;padding:0 16px}.sm{font-size:14px;color:var(--mut)}[hidden]{display:none!important}
+.b{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:600}.b.p{background:var(--yel);border-color:var(--yel);color:#10211a}
+input,select{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.hero{background:var(--grass);color:#fff;position:relative;overflow:hidden;padding:20px 0 26px}.hero svg.f{position:absolute;inset:0;width:100%;height:100%;opacity:.22}.hero .w{position:relative}.hero .w>p{color:#dff0e4;margin:4px 0 16px}
+.slip{background:#fff;color:#10211a;border-radius:12px;padding:16px;box-shadow:0 10px 30px #0004}.slip .sm{color:#4d6158}.slip .b:not(.p){background:#fff;border-color:#c8d5cc}
+.leg{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #dde6df}.leg b{display:block}.leg .num{font-size:24px;font-weight:700}
+.kz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.kz .num{font-size:28px;font-weight:700;display:block}.kz span{font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>.b{flex:1 1 130px}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;z-index:5}nav button{flex:1;max-width:200px;min-height:62px;border:0;background:none;font-weight:600;font-size:15px;color:var(--mut);border-top:4px solid transparent}nav button[aria-current=true]{color:var(--ink);border-top-color:var(--yel)}
+section.v{padding:22px 0}.seg{display:flex;gap:6px;overflow-x:auto;margin:12px 0;padding-bottom:2px}.seg button{flex:none;min-height:44px;padding:6px 14px;border-radius:22px;border:1px solid var(--line);background:none;font-weight:600}.seg button[aria-pressed=true]{background:var(--grass);color:#fff;border-color:var(--grass)}
+.tip{border-bottom:1px solid var(--line);padding:14px 0}.tip .t{display:flex;justify-content:space-between;gap:12px}.tip .q{font-size:30px;font-weight:700}.bar{height:8px;background:var(--line);border-radius:4px;margin:8px 0 6px;position:relative}.bar i{display:block;height:100%;background:var(--grass);border-radius:4px}.bar u{position:absolute;top:-3px;width:3px;height:14px;background:var(--ink)}
+.warn{background:light-dark(#fff3bf,#4a3d06);color:light-dark(#3d3000,#fff0b0);padding:8px 10px;border-radius:8px;font-size:14px;margin:8px 0}.pos{color:var(--pos);font-weight:700}.neg{color:var(--red);font-weight:600}
+</style>
+<header class="hero"><svg class="f" viewBox="0 0 820 420" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#fff" stroke-width="4" aria-hidden="true"><path d="M20 20h780v380H20zM410 20v380M20 110h110v200H20M800 110H690v200h110M20 165h45v90H20M800 165h-45v90h45"/><circle cx="410" cy="210" r="70"/><circle cx="410" cy="210" r="4" fill="#fff"/></svg>
+<div class="w"><h1>Wettradar Fussball</h1><p id="stand">Lädt …</p><div class="slip" id="hero"></div></div></header>
+<main class="w">
+<section class="v" id="v-tipps"><h2>Alle Tipps mit Wert</h2><p class="sm">Wert heisst: Die Sporttip-Quote ist höher als die faire Quote. Der Balken zeigt die berechnete Chance, der Strich die Chance laut Sporttip.</p>
+<div class="seg" id="kat"></div><div class="seg" id="sort"></div><div id="tips"></div>
+<h2 style="margin-top:28px">Deine Einstellungen</h2>
+<div class="grid2"><label>Wettkapital in CHF<input id="bank" inputmode="decimal"></label><label>Höchstens pro Wette in %<input id="maxp" inputmode="decimal"></label></div>
+<label style="display:block;margin-top:12px">Gewicht des Modells gegenüber Sporttip: <b id="wv"></b><input id="wt" type="range" min="0" max="60" step="5"></label><p class="sm">Je höher, desto mehr Tipps, aber auch desto mehr Fehlalarme. 25 % ist vorsichtig gewählt.</p>
+<h2 style="margin-top:28px">Wie zuverlässig ist das Modell?</h2><div id="cal"></div></section>
+<style>.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.calr{display:grid;grid-template-columns:112px minmax(0,1fr) 52px;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.m{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;width:100%;text-align:start;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 0;align-items:center}.m b{display:block;font-size:17px}.o3{display:flex;gap:5px}.o3 span{background:var(--card);border-radius:6px;padding:6px 7px;font-weight:600;font-size:15px}.day{font-size:20px;margin:20px 0 2px}
+.mk{border-bottom:1px solid var(--line)}.mk summary{padding:12px 0;font-weight:600;cursor:pointer;min-height:44px}.se{display:grid;grid-template-columns:minmax(0,1.3fr) 52px 58px 78px 44px;gap:6px;align-items:center;padding:3px 0;font-size:15px}.se input{padding:4px 8px;text-align:right}.se .b{padding:0;min-width:44px}.hd{font-size:13px;color:var(--mut)}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:start;background:var(--card);border-radius:12px;padding:14px;margin:12px 0}.cmp>div:last-child{text-align:end}.cmp .num{font-size:34px;font-weight:700}.fo{display:inline-block;min-width:32px;text-align:center;border-radius:5px;font-size:13px;font-weight:700;margin:3px 2px 0 0;background:var(--line);padding:1px 4px}.fo.S{background:var(--grass);color:#fff}.fo.N{background:light-dark(#f3c9c5,#5b2320)}
+.o3{align-items:center}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;margin-right:2px}.dot.g{background:#1f9d57}.dot.y{background:#f0b400}.dot.r{background:#d0342c}.lg{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}main a{color:var(--pos)}main a.p{color:#10211a}
+.box{background:var(--card);border-radius:12px;padding:14px;margin:14px 0}dialog{border:0;border-radius:14px;padding:18px;width:min(420px,92vw);background:var(--bg);color:var(--ink)}dialog::backdrop{background:#000a}</style>
+<section class="v" id="v-spiele" hidden></section><section class="v" id="v-kombi" hidden></section><section class="v" id="v-wetten" hidden></section><section class="v" id="v-angebot" hidden></section>
+<p class="sm" style="padding-top:18px;border-top:1px solid var(--line)">Private Analysehilfe, nicht mit Sporttip oder Swisslos verbunden. Alle Werte sind Schätzungen, Verluste sind jederzeit möglich. Ab 18 Jahren. Wenn Wetten zur Belastung wird: SOS Spielsucht, 0800 040 080, kostenlos und rund um die Uhr.</p>
+</main>
+<nav aria-label="Bereiche"><button data-v="tipps">Tipps</button><button data-v="spiele">Spiele</button><button data-v="kombi">Kombi <span id="nk"></span></button><button data-v="wetten">Wetten</button><button data-v="angebot">Angebot</button></nav>
+<dialog id="dlg"></dialog>
+<script src="engine.js"></script>
+<script src="fit.js"></script>
+<script src="app.js"></script></body></html>

@@ -1,0 +1,44 @@
+name: Wettradar Abgleich
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['wettradar/tools/**', '.github/workflows/wettradar.yml']
+permissions:
+  contents: write
+concurrency:
+  group: wettradar
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vorherige Daten holen
+        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/feed.json" -o /tmp/prev.json || true
+      - name: Sporttip und Resultate lesen
+        working-directory: wettradar/tools
+        env:
+          PREV: /tmp/prev.json
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.49.1
+          mkdir -p /tmp/out
+          node sync.mjs /tmp/out/feed.json 2>&1 | tee /tmp/out/log.txt
+          test -s /tmp/out/feed.json || { echo "kein Ergebnis"; }
+      - name: Daten-Branch aktualisieren
+        if: always()
+        run: |
+          cd /tmp/out
+          test -s feed.json || { [ -s /tmp/prev.json ] && cp /tmp/prev.json feed.json || true; }
+          git init -q -b wettradar-daten
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Wettradar-Daten"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" wettradar-daten

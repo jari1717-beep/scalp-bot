@@ -7,7 +7,7 @@ const OUT = process.argv[2] || 'feed.json', DAYS = 9, now = Date.now(), log = []
 const NAME = { 'england/premier-league': 'Premier League', 'england/championship': 'Championship', 'italien/serie-a': 'Serie A', 'deutschland/bundesliga': 'Bundesliga', 'spanien/laliga': 'LaLiga', 'frankreich/ligue-1': 'Ligue 1', 'schweiz/super-league': 'Super League' };
 const CSV = { 'england/premier-league': 'E0', 'england/championship': 'E1', 'england/league-one': 'E2', 'england/league-two': 'E3', 'schottland/premiership': 'SC0', 'deutschland/bundesliga': 'D1', 'deutschland/2-bundesliga': 'D2', 'italien/serie-a': 'I1', 'italien/serie-b': 'I2', 'spanien/laliga': 'SP1', 'spanien/laliga-2': 'SP2', 'frankreich/ligue-1': 'F1', 'frankreich/ligue-2': 'F2', 'niederlande/eredivisie': 'N1', 'belgien/pro-league': 'B1', 'portugal/liga-portugal': 'P1', 'tuerkei/sueper-lig': 'T1', 'griechenland/super-league': 'G1', 'schweiz/super-league': 'new/SWZ', 'oesterreich/bundesliga': 'new/AUT' };
 // Sporttip-Name -> Name bei football-data, nur wo die Namen nicht von selbst passen
-const ALIAS = { 'Man Utd': 'Man United', 'Nottingham Forest': "Nott'm Forest", 'Venedig': 'Venezia', 'AC Milan': 'Milan', 'Inter Mailand': 'Inter', 'AS Roma': 'Roma', 'Sheffield Utd': 'Sheffield United', 'Sheffield Wed': 'Sheffield Weds', 'Q.P. Rangers': 'QPR', 'Bayern München': 'Bayern Munich', '1. FC Köln': 'FC Koln', 'HSV': 'Hamburg', 'Gladbach': "M'gladbach", 'Eintracht Frankfurt': 'Ein Frankfurt', 'Werder': 'Werder Bremen', 'Atl. Madrid': 'Ath Madrid', 'Ath. Bilbao': 'Ath Bilbao', 'Espanyol': 'Espanol', 'Real Sociedad': 'Sociedad', 'Rayo Vallecano': 'Vallecano', 'Racing Santander': 'Santander', 'Deportivo De A Coruna': 'La Coruna', 'Celta Vigo': 'Celta', 'Real Betis': 'Betis', 'RC Strassburg': 'Strasbourg', 'Nizza': 'Nice', 'Paris SG': 'Paris SG', 'Paris FC': 'Paris FC', 'Sporting Lissabon': 'Sp Lisbon', 'Grasshopper Club Zürich': 'Grasshoppers', 'BSC Young Boys': 'Young Boys', 'FC St.Gallen 1879': 'St. Gallen' };
+const ALIAS = { 'Man Utd': 'Man United', 'Nottingham Forest': "Nott'm Forest", 'Venedig': 'Venezia', 'AC Milan': 'Milan', 'Inter Mailand': 'Inter', 'AS Roma': 'Roma', 'Sheffield Utd': 'Sheffield United', 'Sheffield Wed': 'Sheffield Weds', 'Q.P. Rangers': 'QPR', 'Bayern München': 'Bayern Munich', '1. FC Köln': 'FC Koln', 'HSV': 'Hamburg', 'Gladbach': "M'gladbach", 'Eintracht Frankfurt': 'Ein Frankfurt', 'Werder': 'Werder Bremen', 'Atl. Madrid': 'Ath Madrid', 'Ath. Bilbao': 'Ath Bilbao', 'Espanyol': 'Espanol', 'Real Sociedad': 'Sociedad', 'Rayo Vallecano': 'Vallecano', 'Racing Santander': 'Santander', 'Deportivo De A Coruna': 'La Coruna', 'Celta Vigo': 'Celta', 'Real Betis': 'Betis', 'RC Strassburg': 'Strasbourg', 'Nizza': 'Nice', 'Paris SG': 'Paris SG', 'Paris FC': 'Paris FC', 'Sporting Lissabon': 'Sp Lisbon', 'Grasshopper Club Zürich': 'Grasshoppers', 'BSC Young Boys': 'Young Boys', 'Sporting Braga': 'Sp Braga', 'OH Leuven': 'Oud-Heverlee Leuven', 'Bristol Rovers': 'Bristol Rvs', 'MK Dons': 'Milton Keynes Dons', 'Sporting Gijon': 'Sp Gijon', 'FC Dundee': 'Dundee', 'Dundee United': 'Dundee United', 'FC St.Gallen 1879': 'St. Gallen' };
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(fc|cf|ac|as|sc|sv|bsc|rc|osc|fsv|vfb|vfl|tsg|1|club|1893|1879|05|04)\b/g, ' ').replace(/\s+/g, ' ').trim();
 const get = async u => { const r = await fetch(u); if (!r.ok) throw Error(r.status + ' ' + u); return r.text() };
 
@@ -17,11 +17,16 @@ async function results(slug, teams) { const k = CSV[slug]; if (!k) return null; 
   if (k.startsWith('new/')) R = rows(await get(`https://www.football-data.co.uk/${k}.csv`), true); else for (const s of ['2526', '2627']) R.push(...rows(await get(`https://www.football-data.co.uk/mmz4281/${s}/${k}.csv`)));
   const F = [...new Set(R.flatMap(r => [r[1], r[2]]))], M = {}, miss = [];
   for (const t of teams) { let c = F.filter(f => f === (ALIAS[t] || t)); if (!c.length && !ALIAS[t]) { const n = norm(t); c = F.filter(f => norm(f) === n); if (!c.length) c = F.filter(f => { const m = norm(f); return m.length > 3 && n.length > 3 && (n.includes(m) || m.includes(n)) }) } if (c.length === 1 && !M[c[0]]) M[c[0]] = t; else miss.push(t) }
+  console.log('  Namen:', Object.entries(M).filter(([a, b]) => a !== b).map(([a, b]) => b + '=' + a).join('; '));
   return { rows: R.map(r => [r[0], M[r[1]] || r[1], M[r[2]] || r[2], r[3], r[4]]), miss } }
 
 function read(days) { // läuft in der Seite
   const num = s => /^\d+\.\d+$/.test(s) ? +s : null, out = [], seen = new Set();
-  const heads = [...document.querySelectorAll('main button')].map(b => b.innerText.trim()).filter(t => /^(Endergebnis|Over\/Under|Nächstes Tor)$/.test(t)), okH = heads.slice(0, 3).join('|') === 'Endergebnis|Over/Under|Nächstes Tor';
+  const first = document.querySelector('main a[href*="-vs-"]'), heads = [];
+  for (const b of document.querySelectorAll('main button, main [role=button], main [role=combobox], main select')) { if (first && !(b.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) continue; const m = ((b.getAttribute('aria-label') || '') + ' ' + (b.textContent || '')).match(/Endergebnis|Over\/Under|Nächstes Tor/); if (m && heads[heads.length - 1] !== m[0]) heads.push(m[0]) }
+  let okH = heads.join('|').includes('Endergebnis|Over/Under|Nächstes Tor');
+  // Rückfallebene: sichtbare Spaltentitel der Tabelle
+  if (!okH) okH = /Endergebnis\s+Over\/Under\s+Nächstes Tor/.test(document.querySelector('main')?.innerText.replace(/[^\wÀ-ÿ/ \n]/g, ' ') || '');
   for (const a of document.querySelectorAll('main a[href*="-vs-"][href*="t="]')) { const lab = (a.getAttribute('aria-label') || '').split(' für das Event ')[1]; if (!lab || seen.has(a.href)) continue; const T = lab.split(' : '); if (T.length !== 2) continue;
     let row = a; while (row.parentElement && [...row.querySelectorAll('button')].filter(b => num(b.innerText.trim())).length < 3) { row = row.parentElement; if (row.querySelectorAll('a[href*="-vs-"]').length > 1) { row = null; break } } if (!row) continue; seen.add(a.href);
     let t = new URL(a.href).searchParams.get('t'); const ms = +t.padEnd(10, '0') * 1000; if (ms < Date.now() || ms > Date.now() + days * 864e5) continue;
@@ -32,7 +37,7 @@ function read(days) { // läuft in der Seite
     if (okH && g3.length === 3 && g3.every(Boolean)) q.t1 = { 1: g3[0], 0: g3[1], 2: g3[2] };
     for (const k in q) { const s = Object.values(q[k]).reduce((x, y) => x + 1 / y, 0); if (s < 1 || s > 1.16) delete q[k] }
     if (q['1x2']) out.push({ h: T[0].trim(), a: T[1].trim(), t: new Date(ms).toISOString(), q }) }
-  return { spiele: out, n: seen.size, title: document.title, okH } }
+  return { spiele: out, n: seen.size, title: document.title, okH, heads: heads.join('|').slice(0, 120) } }
 
 const feed = { angebot: { stand: new Date().toISOString(), sport: [] } }; let ok = true;
 const prev = process.env.PREV && fs.existsSync(process.env.PREV) ? JSON.parse(fs.readFileSync(process.env.PREV, 'utf8')) : {};
@@ -46,7 +51,7 @@ for (const slug of leagues) { const id = 'liga_' + slug.replace(/\W+/g, '-'); le
   try { const res = await pg.goto(B + 'fussball/' + slug, { waitUntil: 'domcontentloaded', timeout: 40000 }); if ([401, 403, 429].includes(res?.status())) { log.push(`Sporttip hat den Zugriff abgelehnt (${res.status()}).`); ok = false; break }
     await pg.waitForSelector('main a[href*="-vs-"]', { timeout: 20000 }).catch(() => {}); await pg.waitForTimeout(1200);
     const r = await pg.evaluate(read, DAYS); if (!name) { name = r.title.split(/ Fussball - | - /)[0].trim(); if (!name || /Sporttip|Swisslos|Wetten/.test(name)) name = slug.split('/').reverse().map(s => s.replace(/-/g, ' ')).join(', ') }
-    dir.push({ n: name, l: '', z: r.n, u: B + 'fussball/' + slug }); console.log(slug, '|', name, '|', r.n, 'Spiele,', r.spiele.length, 'mit Quoten', r.okH);
+    dir.push({ n: name, l: '', z: r.n, u: B + 'fussball/' + slug }); console.log(slug, '|', name, '|', r.n, 'Spiele,', r.spiele.length, 'mit 1X2,', r.spiele.filter(m => Object.keys(m.q).some(k => k.startsWith('ou'))).length, 'mit O/U', r.okH, r.heads);
     if (r.n) good++; if (!r.spiele.length) continue;
     feed[id] = { liga: name, stand: new Date().toISOString(), spiele: r.spiele };
     try { const e = await results(slug, [...new Set(r.spiele.flatMap(m => [m.h, m.a]))]); if (e) { feed['res_' + slug.replace(/\W+/g, '-')] = { liga: name, voll: true, rows: e.rows }; if (e.miss.length) teamsMiss.push(name + ': ' + e.miss.join(', ')) } } catch (e) { log.push('Resultate fehlen: ' + name); console.log(String(e)); const o = prev['res_' + slug.replace(/\W+/g, '-')]; if (o) feed['res_' + slug.replace(/\W+/g, '-')] = o }

@@ -153,11 +153,12 @@ document.addEventListener('change',e=>{const x=e.target;if(x.dataset.odd){const[
  else if(['bank','maxp','wt'].includes(x.id)){const v=numv(x.value);if(x.id==='bank'&&v>0)cfg.bank=v;if(x.id==='maxp'&&v>0)cfg.maxp=Math.min(v,5);if(x.id==='wt')cfg.w=v/100;put('einst/ich',{...cfg});G.forEach(calc);const y=scrollY;render();scrollTo(0,y)}});
 /* GitHub-Fassung: Daten kommen aus dem Branch wettradar-daten, eigene Wetten bleiben im Browser */
 const FEED='https://raw.githubusercontent.com/jari1717-beep/scalp-bot/wettradar-daten/feed.json';let fs0='';
-async function web(){try{const r=await fetch(FEED+'?t='+Math.floor(Date.now()/3e5),{cache:'no-store'});if(!r.ok)throw 0;const f=await r.json(),st=f.bericht?.stand||'';if(st&&st!==fs0){fs0=st;FD=f;lost=f.bericht?.ok===false;fitAll();merge()}}catch{note='Neue Daten konnten nicht geladen werden.'}
+async function web(){try{const r=await fetch(FEED+'?t='+Math.floor(Date.now()/3e5),{cache:'no-store'});if(!r.ok)throw 0;const f=await r.json(),st=f.bericht?.stand||'';if(st&&st!==fs0){fs0=st;FD=f;lost=f.bericht?.ok===false;fitAll();merge()}}catch{note='Neue Daten konnten nicht geladen werden.';if(!G.length){fitAll();merge()}}
  ready=true;archive();keep();const a=document.activeElement;if(!(a&&/INPUT|SELECT/.test(a.tagName))&&!$('dlg').open){const y=scrollY;render();scrollTo(0,y)}}
 async function start(){try{[D,R]=await Promise.all(['data.json','results.json'].map(async f=>(await fetch(f)).json()))}catch{$('stand').textContent='Die Daten konnten nicht geladen werden. Lade die Seite neu.';return}
+ if(!window.claude?.use){await web();setInterval(web,6e5);return}
  fitAll();merge();const h=window.claude?.hot;if(h?.data){({view,cur,sort,size,grp}={view,cur,sort,size,grp,...h.data})}h?.snapshot?.(()=>({view,cur,sort,size,grp}));render();
- const c=window.claude;if(!c?.use){await web();setInterval(web,6e5);return}
+ const c=window.claude;
  c.use('sample').then(async s=>{if(!s)return;const l=await s.limits().catch(()=>({}));smp=l.images?s:null;lim=l;if(!smp&&l.webSearch)smp=s;if(view==='spiele')render()}).catch(()=>{});
  c.use('db').then(async x=>{if(!x)return;const[ar,re,a,b,g,fe]=await Promise.all([x.collection('prognosen').get(),x.collection('resultate').get(),x.collection('spiele').get(),x.collection('wetten').get(),x.doc('einst/ich').get(),x.collection('feed').get()]);for(const d of fe.docs)FD[d.id]=JSON.parse(JSON.stringify(d.data()));lost=FD.bericht?.ok===false;fitAll();db=x;
   const cl=o=>JSON.parse(JSON.stringify(o.data())),W=new Map(b.docs.map(d=>[d.id,cl(d)]));for(const w of bets)if(!W.has(w.id)&&!b.metadata?.fromCache){W.set(w.id,w);put('wetten/'+w.id,w)}bets=[...W.values()].sort((p,q)=>q.at-p.at);for(const d of a.docs)mine[d.id]=cl(d);if(g.exists)cfg={...cfg,...cl(g)};for(const d of ar.docs){const p=cl(d);arc[p.id]=p}for(const d of re.docs){const p=cl(d);resu[p.id]=p}ready=!ar.metadata?.fromCache;merge();keep();archive();render()}).catch(()=>{})}

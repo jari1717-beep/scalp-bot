@@ -46,14 +46,15 @@ const kz=(o,p,e)=>`<div class="kz"><div><b class="num">${q2(o)}</b><span>Gesamtq
 /* Ein Tipp pro Spiel aus pick.js */
 let tage=2,ord='chance';
 const ZEIT=[[1,'24 Stunden'],[2,'2 Tage'],[4,'4 Tage'],[9,'Alle']],inT=m=>!m.t||tage>=9||Date.parse(m.t)-Date.now()<tage*864e5;
-const pk=m=>m.pk===undefined?(m.pk=PICK.pick(m,D.ligen[m.liga],R[m.liga])):m.pk;
+const pk=m=>m.pk===undefined?(m.pk=PICK.pick(m,D.ligen[m.liga],R[m.liga],(FD.archiv?.tipps||[]).find(a=>a.id===(m.t||'').slice(0,10)+'|'+m.h+'|'+m.a))):m.pk;
 const picks=()=>G.filter(m=>amp(m.at)[0]!=='r'&&inT(m)&&pk(m)).map(m=>({m,...pk(m)}));
 const chk=c=>c.length?`<p class="ck"><b>${c.filter(x=>x[1]).length} von ${c.length} Parametern sprechen dafür</b><br>${c.map(([l,y])=>`<span class="${y?'y':'n'}">${y?'✓':'✗'} ${l}</span>`).join(' ')}</p>`:'';
 const zeile=t=>{const[a,b]=lab(t.m,t.i,t.k);return[b,a]};
 function hero(){if(!G.length){$('hero').innerHTML='<h2>Keine offenen Spiele</h2><p>Neue Spiele kommen mit dem nächsten Abgleich.</p>';return}
  const P=picks().sort((a,b)=>b.p-a.p),A=FD.archiv?.tipps||[],Z=A.filter(a=>a.r),ok=Z.filter(a=>a.ok).length;
  if(!P.length){$('hero').innerHTML='<h2>Keine aktuellen Tipps</h2><p>Die Quoten sind veraltet oder in diesem Zeitraum gibt es keine Spiele.</p>';return}
- $('hero').innerHTML=`<h2>Die 3 wahrscheinlichsten Tipps</h2>${P.slice(0,3).map(t=>{const[b,a]=zeile(t);return`<div class="leg"><span><b>${esc(b)}</b><span class="sm">${esc(a)}<br>${esc(t.m.h)} – ${esc(t.m.a)}, ${when(t.m)}<br>Sporttip-Quote ${q2(t.o)}</span></span><span class="num">${pc(t.p)}</span></div>`}).join('')}<p style="margin:12px 0 0"><b>Rückprüfung:</b> ${Z.length?`${ok} von ${Z.length} Tipps dieser App sind eingetroffen.`:'Die Tipps werden gespeichert und nach dem Spiel automatisch geprüft.'} <span class="sm">Im Test an 3418 Spielen der Saison 2025/26 traf die Methode in 78 von 100 Fällen.</span></p>`}
+ const st=P.filter(t=>t.c.length>=3&&t.c.filter(c=>c[1]).length*2>=t.c.length),T3=(st.length>=3?st:P).slice(0,3);
+ $('hero').innerHTML=`<h2>Die 3 besten Tipps</h2><p class="sm">${st.length>=3?'Höchste Chance, und mindestens die Hälfte der Parameter spricht dafür.':'Höchste Chance in diesem Zeitraum.'}</p>${T3.map(t=>{const[b,a]=zeile(t);return`<div class="leg"><span><b>${esc(b)}</b><span class="sm">${esc(a)}<br>${esc(t.m.h)} – ${esc(t.m.a)}, ${when(t.m)}<br>Sporttip-Quote ${q2(t.o)}${t.c.length?`, ${t.c.filter(c=>c[1]).length} von ${t.c.length} Parametern`:''}</span></span><span class="num">${pc(t.p)}</span></div>`}).join('')}<p style="margin:12px 0 0"><b>Rückprüfung:</b> ${Z.length?`${ok} von ${Z.length} Tipps dieser App sind eingetroffen.`:'Die Tipps werden gespeichert und nach dem Spiel automatisch geprüft.'} <span class="sm">Im Test an 3418 Spielen der Saison 2025/26 traf eine vergleichbare Auswahl in 78 von 100 Fällen.</span></p>`}
 const KAT={alle:['Alle',()=>1],erg:['Endergebnis',t=>/^(1x2|dc|dnb|2up|hr|ar)$/.test(t.i)],ou:['Over/Under',t=>/ou|to\d|ao/.test(t.i)],hc:['Handicap',t=>/hc|h2-?\.?\d|ah/.test(t.i)],tor:['Tore und Rest',t=>!KAT.erg[1](t)&&!KAT.ou[1](t)&&!KAT.hc[1](t)]};let kat='alle';
 const n4=x=>x.toFixed(3).replace('.',',');
 function rTips(){$('zeit').innerHTML=ZEIT.map(([n,l])=>`<button data-tage="${n}" aria-pressed="${n===tage}">${l}</button>`).join('');$('sort').innerHTML=[['chance','Höchste Chance'],['zeit','Nächster Anpfiff']].map(([k,l])=>`<button data-ord="${k}" aria-pressed="${k===ord}">${l}</button>`).join('');

@@ -12,13 +12,14 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const get = async u => { const r = await fetch(u); if (!r.ok) throw Error(r.status + ' ' + u); return r.text() };
 
 function rows(txt, neu) { const L = txt.replace(/^\ufeff/, '').split(/\r?\n/).filter(Boolean).map(l => l.split(',')), H = L.shift(), i = n => H.indexOf(n), d = i('Date'), c = neu ? ['Home', 'Away', 'HG', 'AG'].map(i) : ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'].map(i);
-  return L.map(r => { const p = (r[d] || '').split('/'); if (p.length < 3 || r[c[2]] === '' || isNaN(+r[c[2]]) || isNaN(+r[c[3]])) return null; const y = p[2].length === 2 ? '20' + p[2] : p[2]; return [`${y}-${p[1]}-${p[0]}`, r[c[0]], r[c[1]], +r[c[2]], +r[c[3]]] }).filter(r => r && r[0] >= '2025-07-01') }
+  const X = ['HTHG', 'HTAG', 'HS', 'AS', 'HST', 'AST', 'HC', 'AC', 'HF', 'AF', 'HY', 'AY', 'HR', 'AR'].map(i);
+  return L.map(r => { const p = (r[d] || '').split('/'); if (p.length < 3 || r[c[2]] === '' || isNaN(+r[c[2]]) || isNaN(+r[c[3]])) return null; const y = p[2].length === 2 ? '20' + p[2] : p[2]; const v = X.map(j => j < 0 || r[j] === '' || r[j] === undefined || isNaN(+r[j]) ? null : +r[j]); return [`${y}-${p[1]}-${p[0]}`, r[c[0]], r[c[1]], +r[c[2]], +r[c[3]], ...(v.some(x => x !== null) ? v : [])] }).filter(r => r && r[0] >= '2025-07-01') }
 async function results(slug, teams) { const k = CSV[slug]; if (!k) return null; let R = [];
   if (k.startsWith('new/')) R = rows(await get(`https://www.football-data.co.uk/${k}.csv`), true); else for (const s of ['2526', '2627']) R.push(...rows(await get(`https://www.football-data.co.uk/mmz4281/${s}/${k}.csv`)));
   const F = [...new Set(R.flatMap(r => [r[1], r[2]]))], M = {}, miss = [];
   for (const t of teams) { let c = F.filter(f => f === (ALIAS[t] || t)); if (!c.length && !ALIAS[t]) { const n = norm(t); c = F.filter(f => norm(f) === n); if (!c.length) c = F.filter(f => { const m = norm(f); return m.length > 3 && n.length > 3 && (n.includes(m) || m.includes(n)) }) } if (c.length === 1 && !M[c[0]]) M[c[0]] = t; else miss.push(t) }
   console.log('  Namen:', Object.entries(M).filter(([a, b]) => a !== b).map(([a, b]) => b + '=' + a).join('; '));
-  return { rows: R.map(r => [r[0], M[r[1]] || r[1], M[r[2]] || r[2], r[3], r[4]]), miss } }
+  return { rows: R.map(r => [r[0], M[r[1]] || r[1], M[r[2]] || r[2], ...r.slice(3)]), miss } }
 
 function read(days) { // läuft in der Seite
   const num = s => /^\d+\.\d+$/.test(s) ? +s : null, out = [], seen = new Set();

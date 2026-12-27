@@ -7,6 +7,7 @@ const av=v=>{v=v.filter(x=>x!=null&&isFinite(x));return v.length?v.reduce((a,b)=
 function view(X,t){return X.filter(r=>r[1]===t||r[2]===t).sort((a,b)=>a[0]<b[0]?1:-1).map(r=>{const h=r[1]===t,o={d:r[0],h,f:h?r[3]:r[4],g:h?r[4]:r[3],z:h?r[9]:r[10],zg:h?r[10]:r[9]};o.p=o.f>o.g?3:o.f===o.g?1:0;return o})}
 /* Vergleich: Zeilen {l Name, h Wert Heim, a Wert Gast, s 1 Heim besser / -1 Gast besser / 0 gleich} */
 function duel(X,m){if(!X?.length)return null;const last=X.reduce((a,r)=>r[0]>a?r[0]:a,''),S0=(+last.slice(0,4)-(+last.slice(5,7)<7?1:0))+'-07-01',a=view(X,m.h),b=view(X,m.a);if(a.length<5||b.length<5)return null;
+ const alt=Date.parse(last)-120*864e5;if(Date.parse(a[0].d)<alt||Date.parse(b[0].d)<alt)return null; /* spielt nicht mehr in dieser Liga */
  const n=(v,c)=>v.slice(0,c),R=[],T=[],add=(l,x,y,e,inv,n)=>{if(x==null||y==null)return;const d=inv?y-x:x-y;R.push({l,h:x,a:y,s:d>e?1:d<-e?-1:0,n})};
  add('Tabelle',av(a.filter(o=>o.d>=S0).map(o=>o.p)),av(b.filter(o=>o.d>=S0).map(o=>o.p)),.2,0,'Punkte pro Spiel');
  add('Form 5 Spiele',av(n(a,5).map(o=>o.p)),av(n(b,5).map(o=>o.p)),.4,0,'Punkte pro Spiel');
@@ -23,14 +24,16 @@ function duel(X,m){if(!X?.length)return null;const last=X.reduce((a,r)=>r[0]>a?r
  const sum=L=>L.length?L.reduce((t,r)=>t+r.s,0)/L.length:0;
  return{R,T,d:sum(R),t:sum(T),h:R.filter(r=>r.s>0).length,a:R.filter(r=>r.s<0).length,fh:n(a,5).map(o=>o.p).reverse(),fa:n(b,5).map(o=>o.p).reverse()}}
 /* Treffer je 100 im Rueckblick 2024/25 und 2025/26, zehn Ligen */
+/* Ligen ohne Schussdaten: eigener Rueckblick 2026/27 ohne Quoten, 2565 Spiele. In zwei davon traf der Siegtipp zu selten, dort gilt Doppelte Chance. */
+const NEU={a:59,b:48,dc:69,tor:53,schwach:61},SCHWACH=/^(Liga Portugal 2|A-League)/;
 const HIST={s16:69,s20:52,s25:42,hoch:59,dc:70,tor:56};
-function pick(m,L,X,fix){const mo=E.model(L,m.h,m.a),mk=E.market(m.q);if(!mk)return null;const S=E.states(...E.blend(mo,mk,W)),mkT=(i,k,o)=>{const p=E.prob(S,i,k);return p?{i,k,o:o||+m.q[i]?.[k]||null,p:p[0]}:null},C=[];
+function pick(m,L,X,fix,liga){const neu=!!X?.length&&!X.some(r=>r[9]!=null),schwach=SCHWACH.test(liga||m.liga||'');const mo=E.model(L,m.h,m.a),mk=E.market(m.q);if(!mk)return null;const S=E.states(...E.blend(mo,mk,W)),mkT=(i,k,o)=>{const p=E.prob(S,i,k);return p?{i,k,o:o||+m.q[i]?.[k]||null,p:p[0]}:null},C=[];
  for(const i in m.q)if(ok(i))for(const k in m.q[i]){const o=+m.q[i][k];if(o>=MIN){const c=mkT(i,k,o);if(c)C.push(c)}}C.sort((a,b)=>b.p-a.p);
  const D=mo?duel(X,m):null;let z=null,kl='ohne',h=null,warn=0;
  if(D){const A=Math.abs(D.d),s=D.d>=0?1:-1,w=s>0?'1':'2',dc=s>0?'1X':'X2',o=+m.q['1x2'][w],gt=Math.abs(D.t)>=.5&&A<.4;
-  if(A>=.6||(A>=.4&&o<2)){kl=A>=.6?'klar':'leicht';if(o<=2.5){z=mkT('1x2',w);h=o<1.2?null:o<1.6?HIST.s16:o<2?HIST.s20:HIST.s25}else{z=mkT('dc',dc);h=HIST.hoch;warn=1}}
-  else if(gt){kl='tore';z=mkT('ou2.5',D.t>0?'O':'U');h=HIST.tor}
-  else{kl=A>=.2?'leicht':'gleich';z=mkT('dc',dc);h=HIST.dc}
+  if(A>=.6||(A>=.4&&o<2)){kl=A>=.6?'klar':'leicht';if(schwach){z=mkT('dc',dc);h=NEU.schwach;warn=2}else if(o<=2.5){z=mkT('1x2',w);h=neu?(A>=.8?NEU.a:A>=.6?NEU.b:null):o<1.2?null:o<1.6?HIST.s16:o<2?HIST.s20:HIST.s25}else{z=mkT('dc',dc);h=neu?null:HIST.hoch;warn=1}}
+  else if(gt){kl='tore';z=mkT('ou2.5',D.t>0?'O':'U');h=neu?NEU.tor:HIST.tor}
+  else{kl=A>=.2?'leicht':'gleich';z=mkT('dc',dc);h=neu?NEU.dc:HIST.dc}
  }else z=C[0];
  if(!z)return null;if(fix&&(fix.i!==z.i||fix.k!==z.k)){const f=mkT(fix.i,fix.k);if(f){z=f;h=null;warn=0;kl=fix.kl||kl}}
  const st=D?Math.abs(D.d):0,c=!D?[]:/^ou/.test(z.i)?D.T.map(r=>[r.l,r.s===(z.k==='O'?1:-1)]):/^(1|1X)$/.test(z.k)?D.R.map(r=>[r.l,r.s>0]):/^(2|X2)$/.test(z.k)?D.R.map(r=>[r.l,r.s<0]):[];

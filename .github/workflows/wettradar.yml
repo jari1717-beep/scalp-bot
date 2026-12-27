@@ -21,11 +21,14 @@ jobs:
         with:
           node-version: 22
       - name: Vorherige Daten holen
-        run: curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/feed.json" -o /tmp/prev.json || true
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/feed.json" -o /tmp/prev.json || true
+          curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/tsdb.json" -o /tmp/prevts.json || true
       - name: Sporttip und Resultate lesen
         working-directory: wettradar/tools
         env:
           PREV: /tmp/prev.json
+          PREVTS: /tmp/prevts.json
         run: |
           npm install --no-save --no-package-lock playwright-core@1.49.1
           mkdir -p /tmp/out
@@ -36,6 +39,7 @@ jobs:
         run: |
           cd /tmp/out
           test -s feed.json || { [ -s /tmp/prev.json ] && cp /tmp/prev.json feed.json || true; }
+          test -s tsdb.json || { [ -s /tmp/prevts.json ] && cp /tmp/prevts.json tsdb.json || true; }
           git init -q -b wettradar-daten
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

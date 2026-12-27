@@ -1,0 +1,121 @@
+E0 1140
+E1 1656
+D1 917
+D2 918
+SP1 1140
+I1 1140
+F1 918
+N1 918
+B1 934
+P1 918
+Spiele 6824 Test 3418
+gleich Vorsprung 0-0.2                     24/25 n= 557 Treffer 0.406 gesch 0.398 Markt 0.401 Quote 2.63 Ertrag -0.043 (+-0.053) DC 0.718
+gleich Vorsprung 0-0.2                     25/26 n= 608 Treffer 0.424 gesch 0.389 Markt 0.394 Quote 2.59 Ertrag +0.009 (+-0.051) DC 0.673
+gleich Vorsprung 0.2-0.4                   24/25 n= 644 Treffer 0.418 gesch 0.407 Markt 0.417 Quote 2.50 Ertrag -0.047 (+-0.047) DC 0.680
+gleich Vorsprung 0.2-0.4                   25/26 n= 622 Treffer 0.439 gesch 0.406 Markt 0.415 Quote 2.46 Ertrag +0.012 (+-0.049) DC 0.683
+gleich Vorsprung 0.4-0.6                   24/25 n= 528 Treffer 0.458 gesch 0.444 Markt 0.456 Quote 2.27 Ertrag -0.062 (+-0.047) DC 0.725
+gleich Vorsprung 0.4-0.6                   25/26 n= 482 Treffer 0.407 gesch 0.422 Markt 0.431 Quote 2.40 Ertrag -0.115 (+-0.053) DC 0.710
+gleich Vorsprung 0.6-0.8                   24/25 n= 771 Treffer 0.499 gesch 0.495 Markt 0.514 Quote 2.02 Ertrag -0.059 (+-0.036) DC 0.768
+gleich Vorsprung 0.6-0.8                   25/26 n= 832 Treffer 0.468 gesch 0.482 Markt 0.503 Quote 2.04 Ertrag -0.119 (+-0.035) DC 0.736
+gleich Vorsprung 0.8-1.01                  24/25 n= 906 Treffer 0.616 gesch 0.599 Markt 0.632 Quote 1.64 Ertrag -0.050 (+-0.027) DC 0.837
+gleich Vorsprung 0.8-1.01                  25/26 n= 874 Treffer 0.601 gesch 0.588 Markt 0.621 Quote 1.65 Ertrag -0.082 (+-0.027) DC 0.842
+gleich 0.4-0.6 Quote 1.2-1.6               24/25 n=  53 Treffer 0.792 gesch 0.626 Markt 0.674 Quote 1.45 Ertrag +0.149 (+-0.082) DC 0.943
+gleich 0.4-0.6 Quote 1.2-1.6               25/26 n=  47 Treffer 0.702 gesch 0.614 Markt 0.660 Quote 1.47 Ertrag +0.037 (+-0.099) DC 0.851
+gleich 0.4-0.6 Quote 1.6-2                 24/25 n= 162 Treffer 0.525 gesch 0.514 Markt 0.543 Quote 1.79 Ertrag -0.069 (+-0.070) DC 0.784
+gleich 0.4-0.6 Quote 1.6-2                 25/26 n= 111 Treffer 0.559 gesch 0.514 Markt 0.539 Quote 1.79 Ertrag -0.014 (+-0.084) DC 0.784
+gleich 0.4-0.6 Quote 2-2.5                 24/25 n= 157 Treffer 0.471 gesch 0.422 Markt 0.428 Quote 2.25 Ertrag +0.063 (+-0.090) DC 0.764
+gleich 0.4-0.6 Quote 2-2.5                 25/26 n= 148 Treffer 0.372 gesch 0.422 Markt 0.428 Quote 2.23 Ertrag -0.174 (+-0.089) DC 0.703
+gleich 0.4-0.6 Quote 2.5-9                 24/25 n= 155 Treffer 0.258 gesch 0.327 Markt 0.315 Quote 3.10 Ertrag -0.257 (+-0.103) DC 0.548
+gleich 0.4-0.6 Quote 2.5-9                 25/26 n= 175 Treffer 0.257 gesch 0.312 Markt 0.302 Quote 3.18 Ertrag -0.171 (+-0.110) DC 0.629
+gleich 0.6-0.8 Quote 1.2-1.6               24/25 n= 174 Treffer 0.615 gesch 0.638 Markt 0.685 Quote 1.43 Ertrag -0.130 (+-0.053) DC 0.879
+gleich 0.6-0.8 Quote 1.2-1.6               25/26 n= 180 Treffer 0.672 gesch 0.627 Markt 0.679 Quote 1.44 Ertrag -0.042 (+-0.050) DC 0.878
+gleich 0.6-0.8 Quote 1.6-2                 24/25 n= 265 Treffer 0.558 gesch 0.521 Markt 0.544 Quote 1.79 Ertrag -0.002 (+-0.055) DC 0.815
+gleich 0.6-0.8 Quote 1.6-2                 25/26 n= 283 Treffer 0.466 gesch 0.510 Markt 0.538 Quote 1.79 Ertrag -0.166 (+-0.053) DC 0.792
+gleich 0.6-0.8 Quote 2-2.5                 24/25 n= 192 Treffer 0.427 gesch 0.426 Markt 0.433 Quote 2.23 Ertrag -0.057 (+-0.079) DC 0.667
+gleich 0.6-0.8 Quote 2-2.5                 25/26 n= 210 Treffer 0.424 gesch 0.424 Markt 0.432 Quote 2.21 Ertrag -0.061 (+-0.076) DC 0.695
+gleich 0.6-0.8 Quote 2.5-9                 24/25 n= 131 Treffer 0.305 gesch 0.332 Markt 0.322 Quote 3.01 Ertrag -0.090 (+-0.122) DC 0.664
+gleich 0.6-0.8 Quote 2.5-9                 25/26 n= 153 Treffer 0.268 gesch 0.325 Markt 0.317 Quote 3.00 Ertrag -0.215 (+-0.107) DC 0.510
+gleich 0.8-1.01 Quote 1.2-1.6              24/25 n= 406 Treffer 0.682 gesch 0.665 Markt 0.712 Quote 1.38 Ertrag -0.067 (+-0.032) DC 0.887
+gleich 0.8-1.01 Quote 1.2-1.6              25/26 n= 417 Treffer 0.715 gesch 0.656 Markt 0.705 Quote 1.39 Ertrag -0.013 (+-0.031) DC 0.909
+gleich 0.8-1.01 Quote 1.6-2                24/25 n= 258 Treffer 0.539 gesch 0.529 Markt 0.552 Quote 1.77 Ertrag -0.053 (+-0.055) DC 0.826
+gleich 0.8-1.01 Quote 1.6-2                25/26 n= 214 Treffer 0.481 gesch 0.519 Markt 0.543 Quote 1.78 Ertrag -0.153 (+-0.060) DC 0.813
+gleich 0.8-1.01 Quote 2-2.5                24/25 n= 105 Treffer 0.410 gesch 0.434 Markt 0.438 Quote 2.20 Ertrag -0.108 (+-0.105) DC 0.638
+gleich 0.8-1.01 Quote 2-2.5                25/26 n= 128 Treffer 0.391 gesch 0.430 Markt 0.434 Quote 2.20 Ertrag -0.147 (+-0.095) DC 0.703
+gleich 0.8-1.01 Quote 2.5-9                24/25 n=  46 Treffer 0.391 gesch 0.355 Markt 0.340 Quote 2.84 Ertrag +0.131 (+-0.211) DC 0.674
+gleich 0.8-1.01 Quote 2.5-9                25/26 n=  41 Treffer 0.244 gesch 0.346 Markt 0.335 Quote 2.83 Ertrag -0.345 (+-0.181) DC 0.537
+gleich >=.6 Heim                           24/25 n= 890 Treffer 0.617 gesch 0.612 Markt 0.642 Quote 1.58 Ertrag -0.068 (+-0.026) DC 0.858
+gleich >=.6 Heim                           25/26 n= 889 Treffer 0.594 gesch 0.595 Markt 0.628 Quote 1.61 Ertrag -0.100 (+-0.026) DC 0.834
+gleich >=.6 Gast                           24/25 n= 787 Treffer 0.501 gesch 0.482 Markt 0.504 Quote 2.07 Ertrag -0.038 (+-0.037) DC 0.745
+gleich >=.6 Gast                           25/26 n= 817 Treffer 0.472 gesch 0.472 Markt 0.494 Quote 2.09 Ertrag -0.101 (+-0.036) DC 0.743
+gewichtet Vorsprung 0-0.2                  24/25 n= 604 Treffer 0.379 gesch 0.392 Markt 0.395 Quote 2.66 Ertrag -0.100 (+-0.050) DC 0.684
+gewichtet Vorsprung 0-0.2                  25/26 n= 629 Treffer 0.436 gesch 0.391 Markt 0.398 Quote 2.55 Ertrag +0.036 (+-0.050) DC 0.679
+gewichtet Vorsprung 0.2-0.4                24/25 n= 481 Treffer 0.430 gesch 0.410 Markt 0.419 Quote 2.48 Ertrag -0.031 (+-0.054) DC 0.703
+gewichtet Vorsprung 0.2-0.4                25/26 n= 458 Treffer 0.397 gesch 0.395 Markt 0.401 Quote 2.55 Ertrag -0.056 (+-0.058) DC 0.670
+gewichtet Vorsprung 0.4-0.6                24/25 n= 699 Treffer 0.455 gesch 0.444 Markt 0.458 Quote 2.27 Ertrag -0.056 (+-0.042) DC 0.714
+gewichtet Vorsprung 0.4-0.6                25/26 n= 706 Treffer 0.442 gesch 0.437 Markt 0.450 Quote 2.28 Ertrag -0.067 (+-0.043) DC 0.703
+gewichtet Vorsprung 0.6-0.8                24/25 n= 583 Treffer 0.484 gesch 0.490 Markt 0.508 Quote 2.03 Ertrag -0.085 (+-0.041) DC 0.763
+gewichtet Vorsprung 0.6-0.8                25/26 n= 616 Treffer 0.479 gesch 0.477 Markt 0.497 Quote 2.07 Ertrag -0.088 (+-0.041) DC 0.761
+gewichtet Vorsprung 0.8-1.01               24/25 n=1039 Treffer 0.612 gesch 0.590 Markt 0.623 Quote 1.66 Ertrag -0.040 (+-0.026) DC 0.835
+gewichtet Vorsprung 0.8-1.01               25/26 n=1009 Treffer 0.575 gesch 0.575 Markt 0.608 Quote 1.69 Ertrag -0.110 (+-0.026) DC 0.820
+gewichtet 0.4-0.6 Quote 1.2-1.6            24/25 n=  79 Treffer 0.671 gesch 0.634 Markt 0.678 Quote 1.44 Ertrag -0.039 (+-0.076) DC 0.848
+gewichtet 0.4-0.6 Quote 1.2-1.6            25/26 n=  82 Treffer 0.707 gesch 0.611 Markt 0.662 Quote 1.47 Ertrag +0.043 (+-0.075) DC 0.890
+gewichtet 0.4-0.6 Quote 1.6-2              24/25 n= 204 Treffer 0.544 gesch 0.513 Markt 0.544 Quote 1.79 Ertrag -0.035 (+-0.062) DC 0.789
+gewichtet 0.4-0.6 Quote 1.6-2              25/26 n= 192 Treffer 0.526 gesch 0.510 Markt 0.536 Quote 1.80 Ertrag -0.065 (+-0.064) DC 0.766
+gewichtet 0.4-0.6 Quote 2-2.5              24/25 n= 209 Treffer 0.455 gesch 0.421 Markt 0.429 Quote 2.24 Ertrag +0.017 (+-0.077) DC 0.722
+gewichtet 0.4-0.6 Quote 2-2.5              25/26 n= 220 Treffer 0.409 gesch 0.419 Markt 0.426 Quote 2.23 Ertrag -0.087 (+-0.074) DC 0.686
+gewichtet 0.4-0.6 Quote 2.5-9              24/25 n= 206 Treffer 0.282 gesch 0.325 Markt 0.316 Quote 3.08 Ertrag -0.159 (+-0.095) DC 0.578
+gewichtet 0.4-0.6 Quote 2.5-9              25/26 n= 210 Treffer 0.290 gesch 0.316 Markt 0.308 Quote 3.10 Ertrag -0.093 (+-0.101) DC 0.586
+gewichtet 0.6-0.8 Quote 1.2-1.6            24/25 n= 118 Treffer 0.610 gesch 0.630 Markt 0.677 Quote 1.45 Ertrag -0.125 (+-0.065) DC 0.881
+gewichtet 0.6-0.8 Quote 1.2-1.6            25/26 n= 129 Treffer 0.698 gesch 0.628 Markt 0.677 Quote 1.44 Ertrag -0.004 (+-0.058) DC 0.899
+gewichtet 0.6-0.8 Quote 1.6-2              24/25 n= 211 Treffer 0.540 gesch 0.521 Markt 0.543 Quote 1.79 Ertrag -0.036 (+-0.061) DC 0.796
+gewichtet 0.6-0.8 Quote 1.6-2              25/26 n= 198 Treffer 0.485 gesch 0.513 Markt 0.541 Quote 1.78 Ertrag -0.138 (+-0.063) DC 0.808
+gewichtet 0.6-0.8 Quote 2-2.5              24/25 n= 151 Treffer 0.411 gesch 0.426 Markt 0.432 Quote 2.23 Ertrag -0.086 (+-0.089) DC 0.675
+gewichtet 0.6-0.8 Quote 2-2.5              25/26 n= 162 Treffer 0.432 gesch 0.425 Markt 0.432 Quote 2.20 Ertrag -0.047 (+-0.086) DC 0.741
+gewichtet 0.6-0.8 Quote 2.5-9              24/25 n=  97 Treffer 0.299 gesch 0.334 Markt 0.323 Quote 3.00 Ertrag -0.146 (+-0.134) DC 0.680
+gewichtet 0.6-0.8 Quote 2.5-9              25/26 n= 124 Treffer 0.290 gesch 0.323 Markt 0.316 Quote 3.01 Ertrag -0.154 (+-0.121) DC 0.565
+gewichtet 0.8-1.01 Quote 1.2-1.6           24/25 n= 449 Treffer 0.686 gesch 0.664 Markt 0.712 Quote 1.38 Ertrag -0.061 (+-0.030) DC 0.893
+gewichtet 0.8-1.01 Quote 1.2-1.6           25/26 n= 450 Treffer 0.707 gesch 0.654 Markt 0.704 Quote 1.39 Ertrag -0.023 (+-0.030) DC 0.900
+gewichtet 0.8-1.01 Quote 1.6-2             24/25 n= 305 Treffer 0.544 gesch 0.528 Markt 0.551 Quote 1.77 Ertrag -0.039 (+-0.051) DC 0.830
+gewichtet 0.8-1.01 Quote 1.6-2             25/26 n= 267 Treffer 0.472 gesch 0.516 Markt 0.542 Quote 1.78 Ertrag -0.167 (+-0.054) DC 0.809
+gewichtet 0.8-1.01 Quote 2-2.5             24/25 n= 130 Treffer 0.415 gesch 0.433 Markt 0.439 Quote 2.20 Ertrag -0.097 (+-0.094) DC 0.638
+gewichtet 0.8-1.01 Quote 2-2.5             25/26 n= 152 Treffer 0.382 gesch 0.429 Markt 0.434 Quote 2.20 Ertrag -0.167 (+-0.086) DC 0.671
+gewichtet 0.8-1.01 Quote 2.5-9             24/25 n=  61 Treffer 0.393 gesch 0.349 Markt 0.338 Quote 2.85 Ertrag +0.147 (+-0.185) DC 0.672
+gewichtet 0.8-1.01 Quote 2.5-9             25/26 n=  64 Treffer 0.188 gesch 0.336 Markt 0.328 Quote 2.89 Ertrag -0.476 (+-0.138) DC 0.484
+gewichtet >=.6 Heim                        24/25 n= 888 Treffer 0.614 gesch 0.610 Markt 0.641 Quote 1.59 Ertrag -0.074 (+-0.026) DC 0.858
+gewichtet >=.6 Heim                        25/26 n= 866 Treffer 0.599 gesch 0.595 Markt 0.628 Quote 1.61 Ertrag -0.091 (+-0.027) DC 0.838
+gewichtet >=.6 Gast                        24/25 n= 734 Treffer 0.508 gesch 0.486 Markt 0.510 Quote 2.04 Ertrag -0.035 (+-0.038) DC 0.751
+gewichtet >=.6 Gast                        25/26 n= 759 Treffer 0.469 gesch 0.472 Markt 0.495 Quote 2.09 Ertrag -0.114 (+-0.037) DC 0.751
+nur Tab                                    24/25 n=2644 Treffer 0.498 gesch 0.494 Markt 0.514 Quote 2.11 Ertrag -0.073 (+-0.020) DC 0.754
+nur Tab                                    25/26 n=2653 Treffer 0.482 gesch 0.481 Markt 0.501 Quote 2.13 Ertrag -0.091 (+-0.020) DC 0.741
+nur F5                                     24/25 n=2213 Treffer 0.484 gesch 0.478 Markt 0.498 Quote 2.26 Ertrag -0.082 (+-0.023) DC 0.737
+nur F5                                     25/26 n=2220 Treffer 0.465 gesch 0.470 Markt 0.489 Quote 2.25 Ertrag -0.108 (+-0.023) DC 0.719
+nur F10                                    24/25 n=2560 Treffer 0.500 gesch 0.491 Markt 0.511 Quote 2.14 Ertrag -0.061 (+-0.021) DC 0.748
+nur F10                                    25/26 n=2562 Treffer 0.482 gesch 0.481 Markt 0.501 Quote 2.14 Ertrag -0.084 (+-0.021) DC 0.743
+nur HA                                     24/25 n=2533 Treffer 0.503 gesch 0.499 Markt 0.516 Quote 2.10 Ertrag -0.071 (+-0.020) DC 0.768
+nur HA                                     25/26 n=2506 Treffer 0.498 gesch 0.489 Markt 0.508 Quote 2.09 Ertrag -0.062 (+-0.021) DC 0.751
+nur Ang                                    24/25 n=2434 Treffer 0.493 gesch 0.491 Markt 0.510 Quote 2.15 Ertrag -0.076 (+-0.021) DC 0.749
+nur Ang                                    25/26 n=2383 Treffer 0.483 gesch 0.481 Markt 0.500 Quote 2.15 Ertrag -0.091 (+-0.021) DC 0.736
+nur Abw                                    24/25 n=2377 Treffer 0.465 gesch 0.465 Markt 0.479 Quote 2.40 Ertrag -0.080 (+-0.023) DC 0.723
+nur Abw                                    25/26 n=2295 Treffer 0.474 gesch 0.460 Markt 0.479 Quote 2.30 Ertrag -0.056 (+-0.024) DC 0.725
+nur Sch                                    24/25 n=2569 Treffer 0.522 gesch 0.498 Markt 0.520 Quote 2.07 Ertrag -0.025 (+-0.021) DC 0.775
+nur Sch                                    25/26 n=2586 Treffer 0.502 gesch 0.487 Markt 0.509 Quote 2.08 Ertrag -0.063 (+-0.020) DC 0.761
+nur H2H                                    24/25 n=1728 Treffer 0.464 gesch 0.466 Markt 0.478 Quote 2.39 Ertrag -0.064 (+-0.028) DC 0.730
+nur H2H                                    25/26 n=1603 Treffer 0.498 gesch 0.481 Markt 0.495 Quote 2.24 Ertrag -0.045 (+-0.027) DC 0.734
+LogLoss Markt [0.995] Test 0.992
+LogLoss Markt+Punkte [ 1.004 -0.012] Test 0.9919
+LogLoss Modell [1.175] Test 1.0058
+LogLoss Modell+Punkte [1.066 0.119] Test 1.0056
+LogLoss nur Punkte [ 0.64   0.33  -0.085] Test 1.0332
+LogLoss Markt+Modell+Punkte [ 1.122 -0.165 -0.006] Test 0.9917
+Tore 2.5 Vorsprung 0-0.25                  24/25 n= 377 Treffer 0.536 gesch 0.531 Quote 1.80 Ertrag -0.048 (+-0.046)
+Tore 2.5 Vorsprung 0-0.25                  25/26 n= 423 Treffer 0.534 gesch 0.530 Quote 1.78 Ertrag -0.060 (+-0.043)
+Tore 2.5 Vorsprung 0.25-0.5                24/25 n= 763 Treffer 0.526 gesch 0.520 Quote 1.86 Ertrag -0.051 (+-0.033)
+Tore 2.5 Vorsprung 0.25-0.5                25/26 n= 852 Treffer 0.539 gesch 0.514 Quote 1.85 Ertrag -0.020 (+-0.032)
+Tore 2.5 Vorsprung 0.5-0.75                24/25 n= 823 Treffer 0.539 gesch 0.548 Quote 1.75 Ertrag -0.078 (+-0.030)
+Tore 2.5 Vorsprung 0.5-0.75                25/26 n= 844 Treffer 0.532 gesch 0.540 Quote 1.76 Ertrag -0.087 (+-0.030)
+Tore 2.5 Vorsprung 0.75-1.01               24/25 n=1443 Treffer 0.602 gesch 0.585 Quote 1.64 Ertrag -0.024 (+-0.021)
+Tore 2.5 Vorsprung 0.75-1.01               25/26 n=1299 Treffer 0.547 gesch 0.575 Quote 1.65 Ertrag -0.117 (+-0.023)
+Tore>=.5 bei Seite 0-0.2                   24/25 n= 418 Treffer 0.581 gesch 0.567 Quote 1.68 Ertrag -0.041 (+-0.040)
+Tore>=.5 bei Seite 0-0.2                   25/26 n= 376 Treffer 0.524 gesch 0.558 Quote 1.69 Ertrag -0.120 (+-0.044)
+Tore>=.5 bei Seite 0.2-0.4                 24/25 n= 322 Treffer 0.587 gesch 0.566 Quote 1.69 Ertrag -0.016 (+-0.047)
+Tore>=.5 bei Seite 0.2-0.4                 25/26 n= 269 Treffer 0.524 gesch 0.558 Quote 1.69 Ertrag -0.119 (+-0.052)

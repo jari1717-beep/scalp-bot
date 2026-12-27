@@ -1,0 +1,22 @@
+name: Wettradar Quellenprobe
+on:
+  push:
+    branches: [wettradar-probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cd wettradar/probe; npm install --no-save --no-package-lock playwright-core@1.49.1 >/dev/null
+          mkdir /tmp/out; node probe.mjs > /tmp/out/probe.txt 2>&1 || true
+      - if: always()
+        run: |
+          cd /tmp/out; git init -q -b wettradar-probedaten; git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A; git commit -q -m Probe; git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" wettradar-probedaten

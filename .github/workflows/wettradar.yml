@@ -21,7 +21,11 @@ jobs:
         with:
           node-version: 22
       - name: Vorherige Daten holen
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
+          if [ -n "$SUPABASE_URL" ]; then node wettradar/tools/ablage.mjs laden && exit 0; fi
           curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/feed.json" -o /tmp/prev.json || true
           curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/wettradar-daten/tsdb.json" -o /tmp/prevts.json || true
       - name: Sporttip und Resultate lesen
@@ -34,9 +38,13 @@ jobs:
           mkdir -p /tmp/out
           node sync.mjs /tmp/out/feed.json 2>&1 | tee /tmp/out/log.txt
           test -s /tmp/out/feed.json || { echo "kein Ergebnis"; }
-      - name: Daten-Branch aktualisieren
+      - name: Daten ablegen
         if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
+          if [ -n "$SUPABASE_URL" ]; then node wettradar/tools/ablage.mjs speichern; exit $?; fi
           cd /tmp/out
           test -s feed.json || { [ -s /tmp/prev.json ] && cp /tmp/prev.json feed.json || true; }
           test -s tsdb.json || { [ -s /tmp/prevts.json ] && cp /tmp/prevts.json tsdb.json || true; }

@@ -1,0 +1,6 @@
+// Geschützte Ablage: Ist die Datenbank verbunden, liegen die Tipps nur noch dort (lesbar nur mit laufendem Zugang), nicht mehr im öffentlichen Daten-Branch.
+import fs from 'node:fs';
+const U = process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/daten', K = process.env.SUPABASE_SERVICE_KEY, H = { apikey: K, 'content-type': 'application/json', ...(K.startsWith('eyJ') ? { authorization: 'Bearer ' + K } : {}) };
+const D = { feed: ['/tmp/prev.json', '/tmp/out/feed.json'], tsdb: ['/tmp/prevts.json', '/tmp/out/tsdb.json'] };
+if (process.argv[2] === 'laden') for (const id in D) { const r = await fetch(`${U}?id=eq.${id}&select=inhalt`, { headers: H }); if (!r.ok) throw Error('Laden ' + r.status); const [z] = await r.json(); if (z) fs.writeFileSync(D[id][0], JSON.stringify(z.inhalt)); console.log(id, z ? 'geladen' : 'noch leer') }
+else for (const id in D) { if (!fs.existsSync(D[id][1]) || !fs.statSync(D[id][1]).size) { console.log(id, 'kein neuer Stand'); continue } const r = await fetch(`${U}?on_conflict=id`, { method: 'POST', headers: { ...H, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id, inhalt: JSON.parse(fs.readFileSync(D[id][1], 'utf8')), stand: new Date().toISOString() }) }); if (!r.ok) throw Error('Speichern ' + r.status + ' ' + (await r.text()).slice(0, 200)); console.log(id, 'gespeichert') }

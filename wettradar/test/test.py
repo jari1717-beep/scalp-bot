@@ -22,7 +22,8 @@ def feat(d,i):
     o=[]
     for v,w in((x,True),(y,False)):
         o+=[m(v[4][v[6]]),m(v[4][-5:]),m(v[4][-10:]),m(v[4][v[5]==w]),m(v[2][-10:]-v[3][-10:]),m(v[0][-10:]+v[1][-10:]),m(v[2][-10:]+v[3][-10:]),m((v[0]+v[1]>2)[-15:]*1.)]
-    H=P[((P.HomeTeam==h)&(P.AwayTeam==a))|((P.HomeTeam==a)&(P.AwayTeam==h))];w=np.where(H.HomeTeam==h,H.FTHG-H.FTAG,H.FTAG-H.FTHG);return o+[m(np.sign(w)) if len(H) else nan,m((H.FTHG+H.FTAG).values) if len(H) else nan]
+    o+=[m(x[0][-10:]),m(x[1][-10:]),m(y[0][-10:]),m(y[1][-10:])]
+    H=P[((P.HomeTeam==h)&(P.AwayTeam==a))|((P.HomeTeam==a)&(P.AwayTeam==h))];w=np.where(H.HomeTeam==h,H.FTHG-H.FTAG,H.FTAG-H.FTHG);return o+[m(np.sign(w)) if len(H)>=2 else nan,m((H.FTHG+H.FTAG).values) if len(H) else nan]
 R=[]
 for l in L:
     d=load(l);T=sorted(set(d.HomeTeam)|set(d.AwayTeam));ix={t:i for i,t in enumerate(T)};n=len(T);h=d.HomeTeam.map(ix).values;a=d.AwayTeam.map(ix).values;day=d.D.values;st=day[(d.s=='2425').values].min()
@@ -38,7 +39,7 @@ for l in L:
                 for b in B:o+=[b[0]+b[1]+b[2+x]-b[2+n+y],b[0]+b[2+y]-b[2+n+x]]
                 R.append(o+feat(d,i)+[d.FTHG[i],d.FTAG[i]]+[d[k][i] for k in('AvgH','AvgD','AvgA','Avg>2.5','Avg<2.5','AvgCH','AvgCD','AvgCA')])
         t+=7
-Z=pd.DataFrame(R,columns='l s g1 g2 t1 t2 s1 s2 hs h5 h10 hv hq hg hz ho as_ a5 a10 av aq ag az ao h2 h2g x y oh od oa oo ou ch cd ca'.split());Z=Z.dropna(subset=['oh','od','oa','oo','ou','ch','hs','as_','h10','a10','hv','av']).reset_index(drop=True)
+Z=pd.DataFrame(R,columns='l s g1 g2 t1 t2 s1 s2 hs h5 h10 hv hq hg hz ho as_ a5 a10 av aq ag az ao hf hc af ac h2 h2g x y oh od oa oo ou ch cd ca'.split());Z=Z.dropna(subset=['oh','od','oa','oo','ou','ch','hs','as_','h10','a10','hv','av']).reset_index(drop=True)
 I,J=np.indices((10,10));rng=np.arange(10)
 def probs(l1,l2,rho=-.1):
     M=poisson.pmf(rng[None],l1[:,None])[:,:,None]*poisson.pmf(rng[None],l2[:,None])[:,None,:]
@@ -77,19 +78,48 @@ def chk(i,s):
 def rep(nm,Q,cols,cap):
     P=Q[:,cols].copy();P[P>cap]=-1;b=P.argmax(1);c=np.array(cols)[b];p=P.max(1);h=HIT[np.arange(N),c]
     print(f'{nm:34} Auswahl {h[tr].mean():.3f} (geschaetzt {p[tr].mean():.3f}) | Test 2025/26 {h[te].mean():.3f} (geschaetzt {p[te].mean():.3f}) n={te.sum()}');return c,p,h
-ma=[K.index(k) for k in('1','X','2','O2.5','U2.5')];al=list(range(len(K)))
-QM=PM.copy();QM[:,:3]=mk;QM[:,K.index('O2.5')]=mu;QM[:,K.index('U2.5')]=1-mu
+
+f=lambda c:Z[c].values.astype(float)
+C={'Tab':(f('hs')-f('as_'),.2),'F5':(f('h5')-f('a5'),.4),'F10':(f('h10')-f('a10'),.25),'HA':(f('hv')-f('av'),.3),'Ang':(f('hf')-f('af'),.25),'Abw':(f('ac')-f('hc'),.25),'Sch':(f('hq')-f('aq'),.75),'H2H':(f('h2'),.3)}
+Gs=np.array([np.where(np.isnan(d),0,np.where(d>e,1,np.where(d<-e,-1,0))) for d,e in C.values()]).T;AV=np.array([~np.isnan(d) for d,e in C.values()]).T
+BL=.5*PM[:,:3]+.5*mk
 print('Spiele',N,'Test',te.sum())
-rep('Hauptwetten, Parameter-Modell',PM,ma,1);rep('Hauptwetten, nur Quoten',QM,ma,1)
-B=PM*.5+QM*.5;rep('Hauptwetten, halb/halb',B,ma,1)
-for cap in(.75,.8,.85):
-    c,p,h=rep(f'Alle Wetten bis {cap}',PM,al,cap)
-import collections;print(collections.Counter(np.array(K)[c]).most_common())
-c,p,h=rep('Alle bis .8',PM,al,.8);ch=np.array([chk(i,OPT[K[k]][1]) for i,k in enumerate(c)])
-for lo,hi in((0,.34),(.34,.67),(.67,.99),(.99,1.1)):
-    for nm,ms in(('Auswahl',tr),('Test',te)):
-        q=(ch>=lo)&(ch<hi)&ms;print(f'Gegenpruefung {lo:.2f}-{hi:.2f} {nm}: n={q.sum()} Treffer {h[q].mean():.3f} geschaetzt {p[q].mean():.3f}')
-c,p,h=rep('Haupt',PM,ma,1);ch=np.array([chk(i,OPT[K[k]][1]) for i,k in enumerate(c)])
-for lo,hi in((0,.34),(.34,.67),(.67,.99),(.99,1.1)):
-    for nm,ms in(('Auswahl',tr),('Test',te)):
-        q=(ch>=lo)&(ch<hi)&ms;print(f'Haupt Gegenpruefung {lo:.2f}-{hi:.2f} {nm}: n={q.sum()} Treffer {h[q].mean():.3f} geschaetzt {p[q].mean():.3f}')
+Wt={'gleich':np.ones(8),'gewichtet':np.array([2,2,1,2,1,1,2,1.])}
+def line(nm,m,side):
+    for lab,ms in(('24/25',tr),('25/26',te)):
+        q=m&ms
+        if q.sum()<15:print(f'{nm} {lab} n={q.sum()}');continue
+        od=O[np.arange(N),side][q];hh=(r==side)[q];pp=BL[np.arange(N),side][q];mm=mk[np.arange(N),side][q];ret=np.where(hh,od,0)-1
+        print(f'{nm:42} {lab} n={q.sum():4} Treffer {hh.mean():.3f} gesch {pp.mean():.3f} Markt {mm.mean():.3f} Quote {od.mean():.2f} Ertrag {ret.mean():+.3f} (+-{ret.std()/q.sum()**.5:.3f}) DC {((r==side)|(r==1))[q].mean():.3f}')
+for wn,wv in Wt.items():
+    D0=(Gs*wv).sum(1)/(AV*wv).sum(1);side=np.where(D0>=0,0,2);A=abs(D0)
+    for lo,hi in((0,.2),(.2,.4),(.4,.6),(.6,.8),(.8,1.01)):line(f'{wn} Vorsprung {lo}-{hi}',(A>=lo)&(A<hi),side)
+    for lo,hi in((.4,.6),(.6,.8),(.8,1.01)):
+        for ol,oh in((1.2,1.6),(1.6,2),(2,2.5),(2.5,9)):
+            od=O[np.arange(N),side];line(f'{wn} {lo}-{hi} Quote {ol}-{oh}',(A>=lo)&(A<hi)&(od>=ol)&(od<oh),side)
+    line(f'{wn} >=.6 Heim',(A>=.6)&(side==0),side);line(f'{wn} >=.6 Gast',(A>=.6)&(side==2),side)
+# einzelne Parameter
+for j,k in enumerate(C):line('nur '+k,Gs[:,j]!=0,np.where(Gs[:,j]>0,0,2))
+# lernt das Gewicht der Punkte neben Modell und Markt?
+from scipy.optimize import minimize
+def fitl(F,ms):
+    def L(b):
+        s=F@b;e=np.c_[s[:,0],s[:,1],s[:,2]];e-=e.max(1)[:,None];p=np.exp(e);p/=p.sum(1)[:,None];return -np.log(p[np.arange(N),r])[ms].mean()
+    b=minimize(L,np.zeros(F.shape[2])).x;return b,L
+z=np.zeros(N);o1=np.ones(N);dd=(Gs*Wt['gewichtet']).sum(1)/(AV*Wt['gewichtet']).sum(1)
+def F(*c):return np.stack(c,2)
+lm=np.log(mk);lp=np.log(PM[:,:3]);ds=np.c_[dd,z,-dd];hx=np.c_[o1,z,z];dx=np.c_[z,o1,z]
+for nm,ft in(('Markt',F(lm)),('Markt+Punkte',F(lm,ds)),('Modell',F(lp)),('Modell+Punkte',F(lp,ds)),('nur Punkte',F(ds,hx,dx)),('Markt+Modell+Punkte',F(lm,lp,ds))):
+    b,Lf=fitl(ft,tr);w=tr;print('LogLoss',nm,np.round(b,3),'Test',round(-np.log((lambda e:np.exp(e)/np.exp(e).sum(1)[:,None])(ft@b)[np.arange(N),r])[te].mean(),4))
+# Torseite
+gv=[((f('hg')+f('ag'))/2-np.nanmean((f('hg')+f('ag'))/2),.15),((f('hz')+f('az'))/2-np.nanmean((f('hz')+f('az'))/2),.4),((f('ho')+f('ao'))/2-np.nanmean((f('ho')+f('ao'))/2),.05),(f('h2g')-2.7,.4),((f('hf')+f('ac')+f('af')+f('hc'))/2-np.nanmean((f('hf')+f('ac')+f('af')+f('hc'))/2),.15)][:4]
+Gg=np.array([np.where(np.isnan(d),0,np.where(d>e,1,np.where(d<-e,-1,0))) for d,e in gv]).T;Ag=np.array([~np.isnan(d) for d,e in gv]).T;T0=Gg.sum(1)/Ag.sum(1)
+OO=Z[['oo','ou']].values.astype(float);gs=np.where(T0>=0,0,1);gh=np.where(gs==0,ov,~ov);bg=.5*PM[:,K.index('O2.5')]+.5*mu;bg=np.where(gs==0,bg,1-bg)
+def lg(nm,m):
+    for lab,ms in(('24/25',tr),('25/26',te)):
+        q=m&ms
+        if q.sum()<15:continue
+        od=OO[np.arange(N),gs][q];ret=np.where(gh[q],od,0)-1;print(f'{nm:42} {lab} n={q.sum():4} Treffer {gh[q].mean():.3f} gesch {bg[q].mean():.3f} Quote {od.mean():.2f} Ertrag {ret.mean():+.3f} (+-{ret.std()/q.sum()**.5:.3f})')
+for lo,hi in((0,.25),(.25,.5),(.5,.75),(.75,1.01)):lg(f'Tore 2.5 Vorsprung {lo}-{hi}',(abs(T0)>=lo)&(abs(T0)<hi))
+A=abs(dd)
+for lo,hi in((0,.2),(.2,.4)):lg(f'Tore>=.5 bei Seite {lo}-{hi}',(abs(T0)>=.5)&(A>=lo)&(A<hi))

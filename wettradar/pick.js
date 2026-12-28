@@ -23,21 +23,22 @@ function duel(X,m){if(!X?.length)return null;const last=X.reduce((a,r)=>r[0]>a?r
  tor('Spiele mit 3+ Toren',two(v=>av(n(v,15).map(o=>+(o.f+o.g>2)))),av(A.map(r=>+(r[3]+r[4]>2))),.05,1);if(V.length)tor('Tore in Direktduellen',av(V.map(r=>r[3]+r[4])),2.7,.4);
  const sum=L=>L.length?L.reduce((t,r)=>t+r.s,0)/L.length:0;
  return{R,T,d:sum(R),t:sum(T),h:R.filter(r=>r.s>0).length,a:R.filter(r=>r.s<0).length,fh:n(a,5).map(o=>o.p).reverse(),fa:n(b,5).map(o=>o.p).reverse()}}
-/* Treffer je 100 im Rueckblick 2024/25 und 2025/26, zehn Ligen */
-/* Ligen ohne Schussdaten: eigener Rueckblick 2026/27 ohne Quoten, 2565 Spiele. In zwei davon traf der Siegtipp zu selten, dort gilt Doppelte Chance. */
-const NEU={a:59,b:48,dc:69,tor:53,schwach:61},SCHWACH=/^(Liga Portugal 2|A-League)/;
-const HIST={s16:69,s20:52,s25:42,hoch:59,dc:70,tor:56};
-function pick(m,L,X,fix,liga){const neu=!!X?.length&&!X.some(r=>r[9]!=null),schwach=SCHWACH.test(liga||m.liga||'');const mo=E.model(L,m.h,m.a),mk=E.market(m.q);if(!mk)return null;const S=E.states(...E.blend(mo,mk,W)),mkT=(i,k,o)=>{const p=E.prob(S,i,k);return p?{i,k,o:o||+m.q[i]?.[k]||null,p:p[0]}:null},C=[];
+/* Regel vom 28.12.2026: Die Teamstaerke aus allen Resultaten (gewichtet nach Gegner, Heimvorteil und Alter) bestimmt den Tipp, der Vergleich erklaert ihn.
+   Treffer je 100 im Rueckblick 2026/27 ohne Quoten, Tag fuer Tag nur mit frueheren Resultaten: 2439 Spiele aus 18 Ligen.
+   Gleich viele Siegtipps: 74 statt 64 Treffer gegenueber dem reinen Zaehlen der Vergleiche. */
+const SCHWACH=/^(Liga Portugal 2|A-League)/,HIST={s65:85,s55:68,dc:77,gegen:68,gleich:65,schwach:62};
+function pick(m,L,X,fix,liga){const schwach=SCHWACH.test(liga||m.liga||'');const mo=E.model(L,m.h,m.a),mk=E.market(m.q);if(!mk)return null;const S=E.states(...E.blend(mo,mk,W)),mkT=(i,k,o)=>{const p=E.prob(S,i,k);return p?{i,k,o:o||+m.q[i]?.[k]||null,p:p[0]}:null},C=[];
  for(const i in m.q)if(ok(i))for(const k in m.q[i]){const o=+m.q[i][k];if(o>=MIN){const c=mkT(i,k,o);if(c)C.push(c)}}C.sort((a,b)=>b.p-a.p);
- const D=mo?duel(X,m):null;let z=null,kl='ohne',h=null,warn=0;
- if(D){const A=Math.abs(D.d),s=D.d>=0?1:-1,w=s>0?'1':'2',dc=s>0?'1X':'X2',o=+m.q['1x2'][w],gt=Math.abs(D.t)>=.5&&A<.4&&mkT('ou2.5',D.t>0?'O':'U')?.p>=.5;
-  if(A>=.6||(A>=.4&&o<2)){kl=A>=.6?'klar':'leicht';if(schwach){z=mkT('dc',dc);h=NEU.schwach;warn=2}else if(o<=2.5){z=mkT('1x2',w);h=neu?(A>=.8?NEU.a:A>=.6?NEU.b:null):o<1.2?null:o<1.6?HIST.s16:o<2?HIST.s20:HIST.s25}else{z=mkT('dc',dc);h=neu?null:HIST.hoch;warn=1}}
-  else if(gt){kl='tore';z=mkT('ou2.5',D.t>0?'O':'U');h=neu?NEU.tor:HIST.tor}
-  else{kl=A>=.2?'leicht':'gleich';z=mkT('dc',dc);h=neu?NEU.dc:HIST.dc}
+ const D=mo?duel(X,m):null;let z=null,kl='ohne',h=null,warn=0,s=0,pm=null;
+ if(D&&mo){const S0=E.states(...mo),a=E.prob(S0,'1x2','1')[0],b=E.prob(S0,'1x2','2')[0];s=a>=b?1:-1;pm=Math.max(a,b);const w=s>0?'1':'2',dc=s>0?'1X':'X2',o=+m.q['1x2']?.[w];
+  kl=pm>=.55?'klar':pm>=.4?'leicht':'gleich';
+  if(schwach){z=mkT('dc',dc);h=HIST.schwach;warn=2}
+  else if(kl==='klar'&&o<=2.5){z=mkT('1x2',w);h=pm>=.65?HIST.s65:HIST.s55}
+  else{z=mkT('dc',dc);if(kl==='klar')warn=1;else h=kl==='gleich'?HIST.gleich:pm<.5&&D.d*s<=-.2?HIST.gegen:HIST.dc}
  }else z=C[0];
- if(!z)return null;if(fix&&(fix.i!==z.i||fix.k!==z.k)){const f=mkT(fix.i,fix.k);if(f){z=f;h=null;warn=0;kl=fix.kl||kl}}
+ if(!z)return null;if(fix&&(fix.i!==z.i||fix.k!==z.k)){const f=mkT(fix.i,fix.k);if(f){z=f;h=null;warn=0;kl=fix.kl||kl;pm=null;s=/^(1|1X)$/.test(fix.k)?1:/^(2|X2)$/.test(fix.k)?-1:s}}
  const st=D?Math.abs(D.d):0,c=!D?[]:/^ou/.test(z.i)?D.T.map(r=>[r.l,r.s===(z.k==='O'?1:-1)]):/^(1|1X)$/.test(z.k)?D.R.map(r=>[r.l,r.s>0]):/^(2|X2)$/.test(z.k)?D.R.map(r=>[r.l,r.s<0]):[];
- return{...z,mo:!!mo,kl,st,hist:h,warn,D,c,alt:C.filter(t=>t.i!==z.i||t.k!==z.k).slice(0,3)}}
+ return{...z,mo:!!mo,kl,st,s,pm,hist:h,warn,D,c,alt:C.filter(t=>t.i!==z.i||t.k!==z.k).slice(0,3)}}
 /* Endstand -> eingetroffen? */
 const hit=(i,k,x,y)=>!!E.by[i].sel.find(s=>s.k===k).fn({a:x,b:y,c:0,d:0,H:x,A:y});
 g.PICK={pick,duel,hit,MIN};

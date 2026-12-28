@@ -89,14 +89,14 @@ for (const slug of leagues) { const id = 'liga_' + slug.replace(/\W+/g, '-'); le
     try { const e = await results(slug, [...new Set(r.spiele.flatMap(m => [m.h, m.a]))], r.spiele); if (e?.rows.length) { feed['res_' + slug.replace(/\W+/g, '-')] = { liga: name, voll: true, rows: e.rows }; if (e.miss.length) teamsMiss.push(name + ': ' + e.miss.join(', ')) } } catch (e) { log.push('Resultate fehlen: ' + name); console.log(String(e)); const o = prev['res_' + slug.replace(/\W+/g, '-')]; if (o) feed['res_' + slug.replace(/\W+/g, '-')] = o }
   } catch (e) { fail++; console.log(slug, String(e).slice(0, 200)); if (prev[id]) feed[id] = prev[id] }
 }
-// Einzelspiele der nächsten 36 Stunden mit allen Wettarten, höchstens 60
-const soon = Object.values(feed).filter(f => f.spiele).flatMap(f => f.spiele).filter(m => Date.parse(m.t) - Date.now() < 36 * 36e5).sort((a, b) => a.t < b.t ? -1 : 1).slice(0, 60); let det = 0; const unk = {};
-if (ok) for (const m of soon) { try { const r = await pg.goto(m.u, { waitUntil: 'domcontentloaded', timeout: 30000 }); if ([401, 403, 429].includes(r?.status())) { log.push('Einzelspiele wurden abgelehnt.'); break }
+// Einzelspiele der nächsten 54 Stunden mit allen Wettarten (Ansicht «2 Tage» plus Reserve für verspätete Läufe), höchstens 130, nach 12 Minuten ist Schluss
+const soon = Object.values(feed).filter(f => f.spiele).flatMap(f => f.spiele).filter(m => Date.parse(m.t) - Date.now() < 54 * 36e5).sort((a, b) => a.t < b.t ? -1 : 1).slice(0, 130), T0 = Date.now(); let det = 0; const unk = {};
+if (ok) for (const m of soon) { if (Date.now() - T0 > 12 * 6e4) { console.log('Zeitgrenze erreicht'); break } try { const r = await pg.goto(m.u, { waitUntil: 'domcontentloaded', timeout: 30000 }); if ([401, 403, 429].includes(r?.status())) { log.push('Einzelspiele wurden abgelehnt.'); break }
     await pg.waitForFunction(() => /Endergebnis[\s\S]*\d\.\d\d/.test(document.querySelector('main')?.innerText || ''), null, { timeout: 15000 }); await pg.waitForTimeout(500);
     const n = await pg.evaluate(`${openAll}(${JSON.stringify(MK)})`); await pg.waitForTimeout(700); const d = await pg.evaluate(`${readAll}(${JSON.stringify(MK)})`);
     for (const i in d.q) { const e = E.by[i], v = e && e.sel.map(s => d.q[i][s.k]); if (!e || v.some(x => !x)) { if (e && !['cs', 'mg', 'sv'].includes(i)) continue; if (!e) continue } const s = v.reduce((a, x) => a + 1 / x, 0), one = /dc$/.test(i) ? 2 : 1; if (/mg$|cs$|^db|^do|^dh|^tm|2up/.test(i) || (s >= one * .99 && s <= one * 1.35)) m.q[i] = d.q[i] }
     if (Object.keys(d.q).length > 4) { det++; m.d = 1 } for (const u of d.un) unk[u.split(' :: ')[0]] ??= u; if (det < 3) console.log('Detail', m.h, '-', m.a, 'geklickt', n, 'Wettarten', Object.keys(m.q).length, JSON.stringify(m.q.dc), JSON.stringify(m.q['ou1.5'])) } catch (e) { console.log('Detail fehlt', m.h, '-', m.a, String(e).slice(0, 120)) } }
-console.log('Einzelspiele gelesen', det, 'von', soon.length, '| nicht zugeordnet:', Object.values(unk).slice(0, 25).join(' ## '));
+console.log('Einzelspiele gelesen', det, 'von', soon.length, 'in', Math.round((Date.now() - T0) / 1000), 's', '| nicht zugeordnet:', Object.values(unk).slice(0, 25).join(' ## '));
 await br.close();
 if (!good) { ok = false; for (const k in prev) if (k.startsWith('liga_') || k.startsWith('res_')) feed[k] ??= prev[k] }
 const nice = s => s.split('-').map(w => w[0]?.toUpperCase() + w.slice(1)).join(' '), sp = {};

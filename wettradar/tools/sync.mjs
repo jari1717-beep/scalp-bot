@@ -114,4 +114,5 @@ feed.archiv = { v: 3, stand: new Date().toISOString(), tipps: A.slice(-3000) };
 for (const f of Object.values(feed)) for (const m of f.spiele || []) delete m.u;
 const n = Object.values(feed).filter(f => f.spiele).reduce((s, f) => s + f.spiele.length, 0), nl = Object.values(feed).filter(f => f.spiele).length;
 feed.bericht = { stand: new Date().toISOString(), ok, text: `${n} Spiele aus ${nl} Ligen in den nächsten ${DAYS} Tagen gelesen.${fail ? ` ${fail} Ligen nicht lesbar.` : ''}${log.length ? ' ' + log.join(' ') : ''}${teamsMiss.length ? '\nOhne Modell, weil der Teamname nicht zugeordnet ist: ' + teamsMiss.join('; ') + '.' : ''}` };
+try { const { spannend } = await import('./spannend.mjs'); fs.writeFileSync(OUT.replace(/[^/]+$/, 'spannend.json'), JSON.stringify(spannend(feed, PICK, FIT), null, 1)) } catch (e) { console.log('Spannende Spiele:', String(e)) }
 fs.writeFileSync(OUT, JSON.stringify(feed)); fs.writeFileSync(OUT.replace(/[^/]+$/, 'tsdb.json'), JSON.stringify(neu)); console.log(feed.bericht.text);

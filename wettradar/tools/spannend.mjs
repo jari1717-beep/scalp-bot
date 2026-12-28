@@ -1,0 +1,11 @@
+// Spannende Spiele für den Verletzungsbericht: kein klarer Favorit, gute Nachrichtenlage, wichtige Teams. Klare Vorteile bleiben draussen.
+const L = [[/^(Premier League|LaLiga|Serie A|Ligue 1|Bundesliga|Champions League|Super League)$/, 3], [/^(Europa League|Conference League|Championship|Liga Portugal Portugal|Premiership Schottland|LaLiga 2|Ligue 2|Eredivisie)/, 2], [/^(League One|A-League|Premier League Israel|Professional League)/, 1]];
+export function spannend(feed, PICK, FIT, std = 60) {
+  const V = Object.values(feed), o = [], now = Date.now();
+  for (const f of V.filter(f => f.spiele)) { const X = V.find(r => r.rows && r.liga === f.liga)?.rows, M = X?.length >= 60 ? FIT(X, now) : null;
+    for (const m of f.spiele) { const h = (Date.parse(m.t) - now) / 36e5; if (h <= 0 || h > std) continue; const z = PICK.pick(m, M, X, null, f.liga); if (!z?.D || z.pm == null || z.kl === 'klar') continue;
+      const tab = z.D.R.find(r => r.l === 'Tabelle'), form = z.D.R.find(r => r.l === 'Form 5 Spiele'), stark = tab && tab.h >= 1.6 && tab.a >= 1.6;
+      const punkte = (L.find(([r]) => r.test(f.liga))?.[1] ?? 0) + (stark ? 1.5 : 0) + (z.pm < .5 ? .5 : 0) + (tab ? (tab.h + tab.a) / 4 : 0);
+      o.push({ punkte: +punkte.toFixed(2), anpfiff: new Date(m.t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }), utc: m.t, liga: f.liga, heim: m.h, gast: m.a, spitzenspiel: !!stark,
+        tipp: z.i === 'dc' ? (z.k === '1X' ? m.h : m.a) + ' gewinnt oder Unentschieden' : (z.k === '1' ? m.h : m.a) + ' gewinnt', chance: Math.round(z.p * 100), quote: z.o, quoten: { heim: +m.q['1x2']?.['1'], unentschieden: +m.q['1x2']?.X, gast: +m.q['1x2']?.['2'] }, staerkeres_team: z.s > 0 ? m.h : m.a, siegchance_statistik: Math.round(z.pm * 100), vergleich: z.D.h + ':' + z.D.a, punkte_pro_spiel: tab ? [+tab.h.toFixed(2), +tab.a.toFixed(2)] : null, form5: form ? [+form.h.toFixed(2), +form.a.toFixed(2)] : null }) } }
+  return { stand: new Date().toLocaleString('de-CH', { timeZone: 'Europe/Zurich' }), hinweis: 'Zeiten in Schweizer Zeit, nach Spannung sortiert', spiele: o.sort((a, b) => b.punkte - a.punkte).slice(0, 25) } }

@@ -1,0 +1,72 @@
+saudi-arabien/professional-league | Professional League Saudi Arabien | 6 Spiele, 6 mit 1X2, 6 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4668 456 Resultate, neuestes 2027-01-01 nachgeladen -
+italien/serie-b | Serie B Italien | 10 Spiele, 10 mit 1X2, 10 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: FC Südtirol=Sudtirol; SS Arezzo=Arezzo; Hellas Verona=Verona
+italien/coppa-italia | Coppa Italia Italien | 2 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+italien/serie-a | Serie A | 20 Spiele, 20 mit 1X2, 20 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Genoa CFC=Genoa; Lazio Rom=Lazio; Venedig=Venezia; AS Roma=Roma; AC Milan=Milan; Inter Mailand=Inter; SSC Napoli=Napoli
+algerien/ligue-1 | Ligue 1 Algerien | 8 Spiele, 8 mit 1X2, 8 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+niederlande/eredivisie | Eredivisie Niederlande | 18 Spiele, 9 mit 1X2, 9 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Excelsior Rotterdam=Excelsior; PEC Zwolle=Zwolle; NEC Nijmegen=Nijmegen; ADO Den Haag=Den Haag
+nations-league/finalspiele | Finalspiele Nations League | 4 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+england/championship | Championship | 12 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+england/premier-league | Premier League | 19 Spiele, 19 mit 1X2, 19 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Man Utd=Man United; Coventry City=Coventry; Nottingham Forest=Nott'm Forest; Hull City=Hull
+england/fa-cup | FA Cup England | 32 Spiele, 31 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+england/league-one | League One England | 7 Spiele, 7 mit 1X2, 7 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Cambridge Utd=Cambridge; Stockport County=Stockport; Oxford Utd=Oxford; Wimbledon=AFC Wimbledon
+england/efl-cup | EFL Cup England | 2 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+england/league-two | League Two England | 6 Spiele, 6 mit 1X2, 6 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Exeter City=Exeter; Bristol Rovers=Bristol Rvs; Fleetwood=Fleetwood Town; Colchester Utd=Colchester
+brasilien/brasileiro-serie-a | Brasileiro Serie A Brasilien | 10 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+katar/stars-league | Stars League Katar | 2 Spiele, 2 mit 1X2, 2 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+schottland/premiership | Premiership Schottland | 6 Spiele, 6 mit 1X2, 6 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: FC Dundee=Dundee; Dundee Utd=Dundee United; St. Johnstone=St Johnstone; St. Mirren=St Mirren
+frankreich/ligue-2 | Ligue 2 Frankreich | 9 Spiele, 9 mit 1X2, 9 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: EA Guingamp=Guingamp; Rodez Aveyron=Rodez; US Boulogne=Boulogne; St. Etienne=St Etienne; AS Nancy=Nancy; Stade Reims=Reims; Stade Lavallois=Laval
+frankreich/coupe-de-france | Coupe de France Frankreich | 16 Spiele, 16 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+frankreich/ligue-1 | Ligue 1 | 18 Spiele, 9 mit 1X2, 9 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: AS Monaco=Monaco; Nizza=Nice; OSC Lille=Lille; RC Strassburg=Strasbourg; AC Le Havre=Le Havre; RC Lens=Lens
+oesterreich/bundesliga | Bundesliga Österreich | 12 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+oesterreich/oefb-cup | ÖFB Cup Österreich | 4 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+vae/pro-league | Pro League VAE | 7 Spiele, 7 mit 1X2, 7 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4678 266 Resultate, neuestes 2026-12-30 nachgeladen -
+deutschland/bundesliga | Bundesliga | 18 Spiele, 9 mit 1X2, 9 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: FSV Mainz 05=Mainz; 1. FC Köln=FC Koln; Eintracht Frankfurt=Ein Frankfurt; Schalke=Schalke 04; SV Elversberg=Elversberg; VfB Stuttgart=Stuttgart; Gladbach=M'gladbach; Bayern München=Bayern Munich; Werder=Werder Bremen; HSV=Hamburg
+deutschland/2-bundesliga | 2. Bundesliga Deutschland | 9 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+deutschland/3-liga | 3. Liga Deutschland | 10 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+deutschland/dfb-pokal | DFB Pokal Deutschland | 4 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+schweiz/super-league | Super League | 6 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+wales/cymru-premier | Cymru Premier Wales | 1 Spiele, 1 mit 1X2, 1 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4472 367 Resultate, neuestes 2027-01-01 nachgeladen 21
+portugal/liga-portugal-2 | Liga Portugal 2 Portugal | 3 Spiele, 3 mit 1X2, 3 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4662 447 Resultate, neuestes 2026-12-30 nachgeladen 15
+portugal/taca-de-portugal | Taca de Portugal Portugal | 2 Spiele, 2 mit 1X2, 1 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+portugal/liga-portugal | Liga Portugal Portugal | 4 Spiele, 4 mit 1X2, 4 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Sporting Lissabon=Sp Lisbon; CD Santa Clara=Santa Clara; Academica Viseu=Academico Viseu; V. Guimaraes=Guimaraes; Estoril Praia=Estoril; Maritimo Funchal=Maritimo
+australien/a-league | A-League Australien | 5 Spiele, 4 mit 1X2, 4 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4356 211 Resultate, neuestes 2027-01-01 nachgeladen -
+griechenland/super-league | Super League Griechenland | 7 Spiele, 7 mit 1X2, 7 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Atromitos Athinon=Atromitos; Olympiakos Piräus=Olympiakos; Iraklis 1908 FC=Iraklis; Aris Thessaloniki=Aris; AE Kifisia FC=Kifisia
+griechenland/cup | Cup Griechenland | 4 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+belgien/pro-league | Pro League Belgien | 9 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+tuerkei/sueper-lig | Süper Lig Türkei | 9 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+tuerkei/super-cup | Super Cup Türkei | 2 Spiele, 2 mit 1X2, 2 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+aegypten/premier-league | Premier League Ägypten | 10 Spiele, 10 mit 1X2, 10 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4829 452 Resultate, neuestes 2026-12-29 nachgeladen -
+israel/premier-league | Premier League Israel | 7 Spiele, 7 mit 1X2, 7 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  TheSportsDB 4644 351 Resultate, neuestes 2026-12-30 nachgeladen -
+spanien/supercopa | Supercopa Spanien | 2 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+spanien/laliga | LaLiga | 20 Spiele, 19 mit 1X2, 19 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: Rayo Vallecano=Vallecano; Atl. Madrid=Ath Madrid; Real Sociedad=Sociedad; Espanyol=Espanol; Racing Santander=Santander; Ath. Bilbao=Ath Bilbao; Celta Vigo=Celta; Deportivo De A Coruna=La Coruna; Real Betis=Betis; CD Alaves=Alaves
+spanien/laliga-2 | LaLiga 2 Spanien | 12 Spiele, 12 mit 1X2, 11 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+  Namen: SD Eibar=Eibar; Real Sociedad 2=Sociedad B; CE Sabadell=Sabadell; UD Almeria=Almeria; Cordoba CF=Cordoba; FC Andorra=Andorra; Albacete Balompie=Albacete; Real Oviedo=Oviedo; CD Castellon=Castellon; UD Las Palmas=Las Palmas; CD Tenerife=Tenerife; RCD Mallorca=Mallorca; Sporting Gijon=Sp Gijon; Celta Fortuna=Celta B
+champions-league | Champions League | 18 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+europa-league | Europa League | 18 Spiele, 0 mit 1X2, 0 mit O/U true Endergebnis|Over/Under|Nächstes Tor|Over/Under|Endergebnis|Over/Under|Nächstes Tor|Over/Under|Nächstes Tor|Endergebnis|O
+conference-league | Conference League | 0 Spiele, 0 mit 1X2, 0 mit O/U false 
+Detail Cagliari - Genoa CFC geklickt 62 Wettarten 50 {"12":1.42,"1X":1.4,"X2":1.45} {"O":1.42,"U":2.75}
+Detail Brighton - Man Utd geklickt 61 Wettarten 52 {"12":1.24,"1X":1.26,"X2":1.95} {"O":1.15,"U":5.3}
+Einzelspiele gelesen 92 von 93 in 586 s | nicht zugeordnet: wer erzielt das letzte tor? :: Team 1|2.10|Keiner|6.90|Team 2|2.15 ## 1-x-2 und over/under 2.5 :: 1 und Over|5.20|1 und Under|4.50|X und Over|19.00 ## 1-x-2 und over/under 4.5 :: 1 und Over|22.00|1 und Under|2.85|X und Over|100.00 ## beide teams erzielen ein tor + over/under 2.5 :: Over und Ja|2.85|Under und Ja|5.50|Over und Nein|13.50 ## doppelte chance und over/under 2.5 :: 1X und Over|4.40|1X und Under|1.83|12 und Over|2.75 ## doppelte chance und over/under 4.5 :: 1X und Over|20.00|1X und Under|1.35|12 und Over|12.00 ## 1. halbzeit - 2-weg (bei unentschieden einsatz zurück) :: Team 1|1.85|Team 2|1.90 ## 1. halbzeit - wer erzielt das 1. tor? :: Team 1|2.90|Keiner|2.40|Team 2|3.00 ## 1. halbzeit - 1-x-2 und over/under 1.5 :: 1 und Under|4.30|1 und Over|11.00|X und Under|2.25 ## 1. halbzeit - doppelte chance + beide teams erzielen ein tor :: 1X und Ja|6.30|1X und Nein|1.46|12 und Ja|13.50 ## 1. halbzeit / 2. halbzeit - erzielen beide teams ein tor? :: 1.HZ - Nein / 2.HZ - Nein|1.38|1.HZ - Ja / 2.HZ - Nein|6.70|1.HZ - Ja / 2.HZ - Ja|26.00 ## wann wird das 1. tor erzielt? (10 min intervall) :: 1-10 Min.|5.20|11-20 Min.|5.50|21-30 Min.|6.50 ## spielverlauf (wer erzielt das 1. tor & endergebnis) :: 1. Tor Team 1 & Team 1|2.85|1. Tor Team 1 & X|8.30|1. Tor Team 1 & Team 2|21.00 ## doppelte chance (ganzes spiel) + beide teams erzielen ein tor (2. halbzeit) :: 1X und Ja|5.60|1X und Nein|1.70|12 und Ja|6.30 ## wer erzielt das 1. tor? :: Team 1|2.10|Keiner|7.50|Team 2|2.10 ## 2-weg (bei unentschieden einsatz zurück) :: Team 1|1.83|Team 2|1.93 ## 1-x-2 und over/under 1.5 :: 1 und Over|3.60|1 und Under|8.20|X und Over|4.70 ## 1-x-2 und over/under 3.5 :: 1 und Over|13.00|1 und Under|3.20|X und Over|19.00 ## 1-x-2 und beide teams erzielen ein tor :: 1 und Ja|6.50|1 und Nein|4.00|X und Ja|4.70 ## doppelte chance und over/under 1.5 :: 1X und Over|1.93|1X und Under|3.90|12 und Over|1.85 ## doppelte chance und over/under 3.5 :: 1X und Over|7.80|1X und Under|1.52|12 und Over|6.70 ## 1. halbzeit - 1-x-2 und beide teams erzielen ein tor :: 1 und Ja|30.00|1 und Nein|3.60|X und Ja|8.20 ## wann wird das 1. tor erzielt? (15 min intervall) :: 1-15 Min.|3.60|16-30 Min.|4.30|31 Min. - Halbzeit|5.00 ## doppelte chance (ganzes spiel) + beide teams erzielen ein tor (1. halbzeit) :: 1X und Ja|7.40|1X und Nein|1.58|12 und Ja|8.10
+  Namen: Cardiff City=Cardiff; Q.P. Rangers=QPR; Sheffield Utd=Sheffield United
+245 Spiele aus 27 Ligen in den nächsten 9 Tagen gelesen.
+Ohne Modell, weil der Teamname nicht zugeordnet ist: Eredivisie Niederlande: F Sittard, GA Eagles; Cymru Premier Wales: Caernarfon; Super League Griechenland: Levadiakos, OFI Kreta, AEK Athen, Volos NPS, Panaitolikos.
